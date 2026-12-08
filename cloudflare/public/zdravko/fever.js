@@ -36,23 +36,6 @@
   // zoznam síl pre formu
   const STRENGTHS = { suspension: 'concentrations', suppository: 'suppositories', tablet: 'tablets' };
 
-  const INFO = {
-    disclaimer: [
-      'Kalkulačka je len na informačné účely a nie je náhradou za odbornú lekársku starostlivosť – pred podaním lieku sa poraď s pediatrom.',
-      'Vyhľadaj okamžitú lekársku pomoc, ak je dieťa vážne choré alebo sa jeho stav zhoršuje.',
-      'Nikdy neprekračuj odporúčané dávkovanie alebo frekvenciu.',
-      'Skontroluj štítok lieku – konkrétne pokyny a kontraindikácie.',
-      'Nepodávaj viac liekov s rovnakou účinnou látkou.',
-    ],
-    combine: 'Pri opakovanom náraste teploty nad 38,5 °C je možné paracetamol a ibuprofén striedať každé 4 hodiny. Sleduj reakciu dieťaťa a neprekračuj maximálne denné dávky jednotlivých liekov.',
-    doctor: 'Kontaktuj lekára alebo pohotovosť, ak má dieťa teplotu nad 40 °C, horúčku dlhšie ako 3 dni, ťažkosti s dýchaním, silnú bolesť hlavy, stuhnutý krk, nezvyčajnú vyrážku alebo vyzerá veľmi choré napriek lieku.',
-    measure: [
-      'Teplotu meraj digitálnym teplomerom v podpazuší alebo v konečníku – bezkontaktné (čelné) teplomery nie sú dostatočne presné.',
-      'Pri meraní v konečníku odpočítaj 0,5 °C.',
-      'Pri teplote 39 °C a viac pomôže aj fyzikálne chladenie vlažnou (nie studenou) vodou; pri triaške alebo modrých perách prestaň.',
-    ],
-  };
-
   /**
    * Výpočet ako na bezpecnadavka.sk.
    * p = { weightKg, medicine: 'paracetamol'|'ibuprofen', formulation: 'suspension'|'suppository'|'tablet',
@@ -142,5 +125,5 @@
     };
   }
 
-  root.ZDRAVKO_FEVER = { SOURCE, CONFIG, MEDS, FORMS, STRENGTHS, INFO, calculateDose, describe };
+  root.ZDRAVKO_FEVER = { SOURCE, CONFIG, MEDS, FORMS, STRENGTHS, calculateDose, describe };
 })(typeof window !== 'undefined' ? window : globalThis);

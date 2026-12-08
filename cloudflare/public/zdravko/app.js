@@ -1566,23 +1566,13 @@
   // ---- Dávkovanie (ibuprofen, paracetamol) --------------------------------------------------------------
 
   const FEVER = window.ZDRAVKO_FEVER;
-  const yearsOld = (birth) => (birth ? (Date.now() - parseYmd(birth).getTime()) / (365.25 * 86400000) : null);
 
   /**
-   * Kalkulačka liekov na teplotu – rovnaká logika ako bezpecnadavka.sk (fever.js): forma, váha, vek (voliteľný),
-   * liek, koncentrácia / sila → jedna dávka, frekvencia, max. počet dávok, upozornenia.
+   * Kalkulačka liekov na teplotu – rovnaká logika ako bezpecnadavka.sk (fever.js): forma, váha, liek,
+   * koncentrácia / sila → jedna dávka, frekvencia, max. počet dávok. Bez doplnkových textov a upozornení.
    */
   function renderDosage(m, head) {
-    if (!S.dose || !S.dose.formulation) {
-      const age = m.birthDate ? yearsOld(m.birthDate) : null;
-      const months = age === null ? null : Math.floor(age * 12);
-      S.dose = {
-        formulation: 'suspension',
-        med: 'paracetamol',
-        ageUnit: months !== null && months < 24 ? 'months' : 'years',
-        age: months === null ? '' : months < 24 ? months : Math.floor(age),
-      };
-    }
+    if (!S.dose || !S.dose.formulation) S.dose = { formulation: 'suspension', med: 'paracetamol' };
     const st = S.dose;
     const med = FEVER.MEDS[st.med];
     const strengths = med[FEVER.STRENGTHS[st.formulation]];
@@ -1591,71 +1581,47 @@
     const chips = (list, active, attr) =>
       '<div class="chips wrap zd-seg">' + list.map(([k, v]) => '<button type="button" class="chip' + (String(k) === String(active) ? ' active' : '') + '" data-' + attr + '="' + k + '">' + esc(v) + '</button>').join('') + '</div>';
     const strengthLabel = { suspension: 'Koncentrácia lieku', suppository: 'Sila čípku', tablet: 'Sila tablety' }[st.formulation];
-    const list = (items) => '<ul class="zd-rules">' + items.map((r) => '<li>' + esc(r) + '</li>').join('') + '</ul>';
     $('view').innerHTML =
       head +
       '<div class="section-title zd-sec"><span class="ms">calculate</span>Lieky na teplotu</div>' +
       '<div class="field"><label>Forma</label>' + chips(Object.entries(FEVER.FORMS), st.formulation, 'formulation') + '</div>' +
       '<div class="field"><label>Hmotnosť dieťaťa (kg)</label><input id="w" inputmode="decimal" value="' + esc(weight === '' ? '' : fmt(weight, 2)) + '"></div>' +
-      '<div class="field"><label>Vek dieťaťa (voliteľné)</label><input id="a" inputmode="decimal" value="' + esc(st.age === '' ? '' : String(st.age).replace('.', ',')) + '">' +
-      chips([['years', 'Rokov'], ['months', 'Mesiacov']], st.ageUnit, 'ageunit') + '</div>' +
-      '<div class="field"><label>Typ lieku</label>' + chips(Object.entries(FEVER.MEDS).map(([k, v]) => [k, v.name]), st.med, 'med') +
-      '<div class="hint">' + esc(med.brands.join(', ')) + '</div></div>' +
+      '<div class="field"><label>Typ lieku</label>' + chips(Object.entries(FEVER.MEDS).map(([k, v]) => [k, v.name]), st.med, 'med') + '</div>' +
       '<div class="field"><label>' + strengthLabel + '</label>' + chips(strengths, st.strength, 'strength') + '</div>' +
-      '<div class="zd-dose" id="doseBox"></div>' +
-      '<div class="section-title zd-sec"><span class="ms">warning</span>Dôležité upozornenie</div>' + list(FEVER.INFO.disclaimer) +
-      '<div class="section-title zd-sec"><span class="ms">swap_horiz</span>Kombinovanie liekov</div><p class="zd-rules">' + esc(FEVER.INFO.combine) + '</p>' +
-      '<div class="section-title zd-sec"><span class="ms">thermometer</span>Meranie teploty</div>' + list(FEVER.INFO.measure) +
-      '<div class="section-title zd-sec"><span class="ms">emergency</span>Kedy k lekárovi</div><p class="zd-rules">' + esc(FEVER.INFO.doctor) + '</p>' +
-      '<div class="grid-note">Výpočet rovnaký ako na stránke <a href="' + FEVER.SOURCE.url + '" target="_blank" rel="noopener">' + esc(FEVER.SOURCE.name) + '</a>. ' +
-      'Orientačne – riaď sa príbalovým letákom konkrétneho lieku a pri pochybnostiach sa poraď s lekárom.</div>';
+      '<div class="zd-dose hidden" id="doseBox"></div>';
 
     const update = () => {
-      const wRaw = String($('w').value).replace(',', '.');
-      const aRaw = String($('a').value).replace(',', '.');
-      const w = parseFloat(wRaw);
-      const a = parseFloat(aRaw);
+      const w = parseFloat(String($('w').value).replace(',', '.'));
       st.weight = Number.isFinite(w) ? w : '';
-      st.age = Number.isFinite(a) ? a : '';
       const box = $('doseBox');
       if (!w || w <= 0) {
-        box.className = 'zd-dose none';
-        box.innerHTML = '<div class="muted"><span class="ms">info</span> Zadaj platnú hmotnosť dieťaťa.</div>';
+        box.className = 'zd-dose hidden';
         return;
       }
-      const ageYears = aRaw.trim() ? (st.ageUnit === 'months' ? a / 12 : a) : undefined;
       const r = FEVER.calculateDose({
         weightKg: w,
         medicine: st.med,
         formulation: st.formulation,
-        ageYears,
         concentrationMgPerMl: st.formulation === 'suspension' ? st.strength : undefined,
         suppositoryStrengthMg: st.formulation === 'suppository' ? st.strength : undefined,
         tabletStrengthMg: st.formulation === 'tablet' ? st.strength : undefined,
       });
-      box.className = 'zd-dose' + (r.isValid ? '' : ' none');
-      if (!r.isValid) {
-        box.innerHTML = r.warnings.map((x) => '<div class="muted"><span class="ms">info</span> ' + esc(x) + '</div>').join('');
-        return;
-      }
+      box.className = 'zd-dose';
       const d = FEVER.describe(r);
       box.innerHTML =
         '<div class="muted">Jedna dávka</div><b>' + esc(d.dose) + '</b>' +
         (d.detail ? '<div class="hint">' + esc(d.detail) + '</div>' : '') +
         '<div class="hint"><span class="ms">timer</span>' + esc(d.frequency) + '</div>' +
         '<div class="hint"><span class="ms">warning</span>' + esc(d.maxDoses) + '</div>' +
-        r.warnings.map((x) => '<div class="hint"><span class="ms">info</span>' + esc(x) + '</div>').join('') +
         '<button type="button" class="btn small" id="give"><span class="ms">add</span>Zapísať podanie</button>';
       $('give').onclick = () => recordForm(m, med.name === 'Ibuprofén' ? 'Ibuprofen' : med.name, d.record);
     };
     $('w').oninput = update;
-    $('a').oninput = update;
     update();
     const on = (attr, fn) => $('view').querySelectorAll('[data-' + attr + ']').forEach((b) => (b.onclick = () => { fn(b.dataset[attr]); render(); }));
     on('formulation', (v) => { st.formulation = v; st.strength = null; });
     on('med', (v) => { st.med = v; st.strength = null; });
     on('strength', (v) => { st.strength = Number(v); });
-    on('ageunit', (v) => { st.ageUnit = v; });
     fab('');
   }
 

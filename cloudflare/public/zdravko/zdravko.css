@@ -786,28 +786,6 @@ button.zd-last-card {
 .zd-dose .btn {
   margin-top: 12px;
 }
-.zd-dose-table {
-  margin: 10px 0 4px;
-  font-size: 14px;
-}
-.zd-dose-table summary {
-  cursor: pointer;
-  color: var(--muted);
-  font-weight: 600;
-  padding: 6px 0;
-}
-.zd-dose-table table {
-  width: 100%;
-  border-collapse: collapse;
-}
-.zd-dose-table td {
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--border);
-}
-.zd-dose-table tr.active td {
-  background: var(--primary-soft);
-  font-weight: 700;
-}
 .zd-rules {
   margin: 0 0 14px;
   padding-left: 20px;

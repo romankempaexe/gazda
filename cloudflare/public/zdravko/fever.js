@@ -1,194 +1,146 @@
-// Kalkulačka liekov na teplotu pre deti – podľa tabuliek MUDr. Miroslavy Moravčíkovej
-// (https://www.drmoravcikova.sk/teplota-u-dietata/). Čisté výpočty bez DOM, aby sa dali otestovať.
+// Kalkulačka liekov na teplotu pre deti – rovnaká logika a výsledky ako kalkulačka
+// BezpečnáDávka (https://bezpecnadavka.sk/). Čisté výpočty bez DOM, aby sa dali otestovať.
 //
-// Tabuľky sú podľa váhy. Riadky stránky („6 – 8 kg“, „8 – 10 kg“) sa prekrývajú alebo majú medzery
-// („4 – 5 kg“, „6 – 7 kg“); pravidlo: váha patrí do prvého riadku, ktorého horná hranica ju pokryje,
-// a celé kilá v zápise „4 – 5 kg“ znamenajú do 5,99 kg. Na spoločnej hranici sa teda vždy použije
-// nižšia dávka. Mimo tabuľky kalkulačka dávku nevymýšľa.
-//
-// Ibuprofen v sirupe: hodnoty presne z tabuľky stránky (6 – 20 kg po 2 kg; priemerná dávka 25 mg/kg/deň
-// po 8 h, maximum 30 mg/kg/deň); váha medzi riadkami → nižší riadok. Sirup 40 mg/ml = polovičné dávky.
+// Dávka = váha × mg/kg (zaokrúhlené na celé mg); sirup: ml = mg ÷ koncentrácia (2 desatinné miesta);
+// čípky a tablety: počet kusov = mg ÷ sila, zaokrúhlené na polovice. Počet dávok za deň = 24 ÷ min. interval.
+// Vek a nízka váha výpočet neblokujú – len pridajú upozornenie (tak ako na stránke).
 
 (function (root) {
-  const SOURCE = {
-    name: 'MUDr. Miroslava Moravčíková – Teplota u dieťaťa',
-    url: 'https://www.drmoravcikova.sk/teplota-u-dietata/',
+  const SOURCE = { name: 'BezpečnáDávka – kalkulačka dávkovania liekov proti horúčke pre deti', url: 'https://bezpecnadavka.sk/' };
+
+  const CONFIG = {
+    paracetamol: { dosePerKg: 15, minIntervalHours: 6, maxIntervalHours: 8, maxDailyDosePerKg: 60, absoluteMaxDaily: 4000, defaultConcentration: 24, minAgeMonths: 2, minWeightKg: 4 },
+    ibuprofen: { dosePerKg: 10, minIntervalHours: 6, maxIntervalHours: 8, maxDailyDosePerKg: 30, absoluteMaxDaily: 2400, defaultConcentration: 20, minAgeMonths: 6, minWeightKg: 5 },
   };
 
-  // bands: [horná hranica váhy v kg (vrátane), dávka, zápis riadku na stránke, { amount, unit } na zápis podania]
   const MEDS = {
     paracetamol: {
       name: 'Paracetamol',
-      brands: 'Panadol, Paralen, Coldrex, Medipirin',
-      interval: 'Interval medzi dvoma dávkami je minimálne 6 hodín.',
-      forms: {
-        syrup: {
-          name: 'Sirup',
-          product: 'Panadol Baby sirup',
-          from: 6,
-          bands: [
-            [8, '4,0 ml', '6 – 8 kg (3 – 6 mesiacov)', { amount: 4, unit: 'ml' }],
-            [10, '5,0 ml', '8 – 10 kg (6 – 12 mesiacov)', { amount: 5, unit: 'ml' }],
-            [13, '7,0 ml', '10 – 13 kg (1 – 2 roky)', { amount: 7, unit: 'ml' }],
-            [15, '9,0 ml', '13 – 15 kg (2 – 3 roky)', { amount: 9, unit: 'ml' }],
-            [21, '10,0 ml', '15 – 21 kg (3 – 6 rokov)', { amount: 10, unit: 'ml' }],
-            [29, '14,0 ml', '21 – 29 kg (6 – 9 rokov)', { amount: 14, unit: 'ml' }],
-            [42, '20,0 ml', '29 – 42 kg (9 – 12 rokov)', { amount: 20, unit: 'ml' }],
-          ],
-        },
-        supp: {
-          name: 'Čípky 100 mg',
-          product: 'Paralen čípky 100 mg',
-          from: 4,
-          bands: [
-            [5.99, '½ čípku (50 mg)', '4 – 5 kg', { amount: 0.5, unit: 'čípok' }],
-            [7, '¾ čípku (75 mg)', '6 – 7 kg', { amount: 0.75, unit: 'čípok' }],
-            [10.99, '1 čípok (100 mg)', '7 – 10 kg', { amount: 1, unit: 'čípok' }],
-            [14.99, '1½ čípku (150 mg)', '11 – 14 kg', { amount: 1.5, unit: 'čípok' }],
-          ],
-        },
-        tablets: {
-          name: 'Tablety',
-          product: 'Paralen tablety 125 mg / 500 mg',
-          from: 9,
-          bands: [
-            [12.99, '1 tabletka 125 mg', '9 – 12 kg', { amount: 1, unit: 'tbl' }],
-            [16.99, '1½ tabletky 125 mg', '13 – 16 kg', { amount: 1.5, unit: 'tbl' }],
-            [20.99, '2 tabletky 125 mg alebo ½ tabletky 500 mg', '17 – 20 kg', { amount: 2, unit: 'tbl' }],
-            [32.99, '¾ tabletky 500 mg (375 mg)', '21 – 32 kg', { amount: 0.75, unit: 'tbl' }],
-            [Infinity, '1 tabletka 500 mg', 'nad 33 kg', { amount: 1, unit: 'tbl' }],
-          ],
-        },
-      },
+      genericName: 'Acetaminofén',
+      brands: ['Panadol', 'Paralen'],
+      concentrations: [[24, '120mg/5ml (24mg/ml) - Detská suspenzia']],
+      suppositories: [[100, '100mg - Deti od 7kg'], [125, '125mg - Deti od 9kg'], [250, '250mg - Deti od 15kg'], [500, '500mg - Deti od 33kg']],
+      tablets: [[125, '125mg - Paralen 125'], [500, '500mg - Paralen 500 (staršie deti/dospelí)']],
     },
     ibuprofen: {
-      name: 'Ibuprofen',
-      brands: 'Ibalgin, Nurofen, Brufen',
-      interval: 'Interval medzi dvoma dávkami je minimálne 6 hodín.',
-      forms: {
-        syrup20: { name: 'Sirup 20 mg/ml', product: 'Ibuprofen sirup 20 mg/ml (Ibalgin, Nurofen, Brufen)', ibuSyrup: 1 },
-        syrup40: { name: 'Sirup 40 mg/ml', product: 'Ibuprofen sirup 40 mg/ml – polovičné dávky', ibuSyrup: 0.5 },
-        supp: {
-          name: 'Čípky',
-          product: 'Nurofen čípky 60 mg / 125 mg',
-          from: 6,
-          bands: [
-            [12, '1 čípok 60 mg', '6 – 12 kg', { amount: 1, unit: 'čípok' }],
-            [17, '1 čípok 125 mg', '12 – 17 kg', { amount: 1, unit: 'čípok' }],
-          ],
-        },
-        tablets: {
-          name: 'Tablety',
-          product: 'Ibalgin, Nurofen, Ibuprofen tablety / prášok',
-          byAge: true,
-          from: 6,
-          bands: [
-            [11.99, '1 tabletka 200 mg', '6 – 12 rokov', { amount: 1, unit: 'tbl' }],
-            [Infinity, '1 – 2 tabletky 200 mg alebo 1 tabletka 400 mg', 'od 12 rokov', { amount: 1, unit: 'tbl' }],
-          ],
-        },
-      },
+      name: 'Ibuprofén',
+      genericName: 'Ibuprofén',
+      brands: ['Nurofen', 'BRUFEN'],
+      concentrations: [[20, '100mg/5ml (20mg/ml) - Detská suspenzia'], [40, '200mg/5ml (40mg/ml) - Suspenzia pre deti 6+ rokov']],
+      suppositories: [[60, '60mg - Dojčatá 6-12 mesiacov (5-8kg)'], [125, '125mg - Deti 1-3 roky (8-12.5kg)']],
+      tablets: [[200, '200mg - Nurofen 200'], [400, '400mg - Nurofen 400 (staršie deti/dospelí)']],
     },
   };
 
-  // Ibuprofen 20 mg/ml – tabuľka zo stránky: [kg, ml po 8 h, max. denná dávka ml, ml á 6 h, ml á 8 h]
-  const IBU_SYRUP = [
-    [6, 2.5, 9, 2.2, 3],
-    [8, 3.3, 12, 3.0, 4],
-    [10, 4.2, 15, 3.7, 5],
-    [12, 5.0, 18, 4.5, 6],
-    [14, 5.8, 21, 5.2, 7],
-    [16, 6.7, 24, 6.0, 8],
-    [18, 7.5, 27, 6.7, 9],
-    [20, 8.4, 30, 7.5, 10],
-  ];
+  const FORMS = { suspension: 'Suspenzia / Sirup', suppository: 'Čípky (rektálne)', tablet: 'Tablety' };
+  // zoznam síl pre formu
+  const STRENGTHS = { suspension: 'concentrations', suppository: 'suppositories', tablet: 'tablets' };
 
-  const RULES = [
-    'Teplotu znižuj u dojčaťa nad 37,5 °C, u staršieho dieťaťa nad 38 °C – zvýšená teplota pomáha imunite.',
-    'Pri meraní v konečníku odpočítaj 0,7 °C u detí do 6 mesiacov, 0,5 °C u starších detí.',
-    'Dostatočný pitný režim – dieťa by malo močiť približne každé 4 hodiny.',
-    'Ak dieťa vracia, podávaj čípky; ak má hnačku, tabletky.',
-    'Deťom do 12 rokov nepodávaj lieky s kyselinou acetylsalicylovou (Aspirin, Acylpyrin)!',
-  ];
-  const ALTERNATE =
-    'Rovnaký liek najskôr o 6 hodín. Ak počas 6-hodinového intervalu vystúpi teplota nad 39 °C, ' +
-    'strieda sa liek s paracetamolom a liek s ibuprofenom s odstupom minimálne 4 hodiny ' +
-    '(napr. o 6:00 Paralen, o 10:00 Ibalgin, o 14:00 Paralen, o 18:00 Ibalgin). Vždy zabezpeč dostatok tekutín.';
-  const WRAPS = [
-    'Ak teplota napriek liekom neklesá: plachtu alebo plienku namoč do vlažnej vody a dobre vyžmýkaj.',
-    'Dieťa do nej zabaľ tak, aby mu trčala hlavička, ruky a nohy, prikry suchou plachtou a nechaj pôsobiť 10 minút.',
-    'Opakuj, kým teplota neklesne pod 38,5 °C.',
-    'Zábaly nerob, ak má dieťa studené alebo mramorovo sfarbené ručičky a nožičky.',
-  ];
-
-  const num = (v, d) => {
-    const s = (Math.round(v * 10 ** d) / 10 ** d).toFixed(d).replace('.', ',');
-    return s;
+  const INFO = {
+    disclaimer: [
+      'Kalkulačka je len na informačné účely a nie je náhradou za odbornú lekársku starostlivosť – pred podaním lieku sa poraď s pediatrom.',
+      'Vyhľadaj okamžitú lekársku pomoc, ak je dieťa vážne choré alebo sa jeho stav zhoršuje.',
+      'Nikdy neprekračuj odporúčané dávkovanie alebo frekvenciu.',
+      'Skontroluj štítok lieku – konkrétne pokyny a kontraindikácie.',
+      'Nepodávaj viac liekov s rovnakou účinnou látkou.',
+    ],
+    combine: 'Pri opakovanom náraste teploty nad 38,5 °C je možné paracetamol a ibuprofén striedať každé 4 hodiny. Sleduj reakciu dieťaťa a neprekračuj maximálne denné dávky jednotlivých liekov.',
+    doctor: 'Kontaktuj lekára alebo pohotovosť, ak má dieťa teplotu nad 40 °C, horúčku dlhšie ako 3 dni, ťažkosti s dýchaním, silnú bolesť hlavy, stuhnutý krk, nezvyčajnú vyrážku alebo vyzerá veľmi choré napriek lieku.',
+    measure: [
+      'Teplotu meraj digitálnym teplomerom v podpazuší alebo v konečníku – bezkontaktné (čelné) teplomery nie sú dostatočne presné.',
+      'Pri meraní v konečníku odpočítaj 0,5 °C.',
+      'Pri teplote 39 °C a viac pomôže aj fyzikálne chladenie vlažnou (nie studenou) vodou; pri triaške alebo modrých perách prestaň.',
+    ],
   };
-  /** Riadok tabuľky pre hodnotu (váha v kg alebo vek v rokoch) – alebo dôvod, prečo žiadny. */
-  function band(form, value) {
-    if (value < form.from) return { below: true };
-    const i = form.bands.findIndex((b) => value <= b[0]);
-    return i < 0 ? { above: true } : { row: form.bands[i], index: i };
-  }
-
-  // ml na 1 – 2 desatinné miesta (polovičné dávky pri 40 mg/ml: 1,65 ml)
-  const ml = (v) => num(v, 2).replace(/0$/, '');
-
-  /** Ibuprofen v sirupe podľa tabuľky stránky: riadok s najväčšou váhou ≤ váha dieťaťa (do 20,99 kg). */
-  function ibuprofenSyrup(factor, w) {
-    if (!(w >= IBU_SYRUP[0][0]) || w >= 21) return null;
-    let i = 0;
-    while (i + 1 < IBU_SYRUP.length && IBU_SYRUP[i + 1][0] <= w) i++;
-    const [kg, ml, maxDay, h6, h8] = IBU_SYRUP[i].map((v, k) => (k ? v * factor : v));
-    return { index: i, kg, ml, maxDay, h6, h8 };
-  }
 
   /**
-   * Výpočet dávky. weight v kg, ageYears v rokoch (len pre tablety ibuprofenu).
-   * Vráti { ok, dose, product, row, lines[], record?: { amount, unit } } alebo { ok: false, message }.
+   * Výpočet ako na bezpecnadavka.sk.
+   * p = { weightKg, medicine: 'paracetamol'|'ibuprofen', formulation: 'suspension'|'suppository'|'tablet',
+   *       ageYears?, concentrationMgPerMl?, suppositoryStrengthMg?, tabletStrengthMg? }
    */
-  function calc(medId, formId, weight, ageYears) {
-    const med = MEDS[medId];
-    const form = med && med.forms[formId];
-    if (!form) return { ok: false, message: 'Vyber liek a formu.' };
-    const base = { product: form.product, interval: med.interval };
-
-    if (form.byAge) {
-      if (!(ageYears >= 0)) return { ok: false, message: 'Zadaj vek dieťaťa.' };
-      const b = band(form, ageYears);
-      if (b.below) return { ok: false, message: 'Tablety ibuprofenu sú podľa tabuľky až od 6 rokov – mladšiemu dieťaťu sirup alebo čípky.' };
-      return { ok: true, ...base, dose: b.row[1], row: b.row[2], lines: [], record: b.row[3] };
+  function calculateDose(p) {
+    const { weightKg: n, medicine: d, formulation: i, ageYears: u, concentrationMgPerMl: c, suppositoryStrengthMg: m } = p;
+    const x = CONFIG[d];
+    const warnings = [];
+    if (n <= 0 || !isFinite(n)) {
+      return { doseMg: 0, minIntervalHours: x.minIntervalHours, maxIntervalHours: x.maxIntervalHours, maxPerDayMg: 0, maxDosesPerDay: 0, warnings: ['Neplatná hmotnosť. Zadajte prosím platnú hmotnosť.'], isValid: false };
     }
-
-    if (!(weight > 0)) return { ok: false, message: 'Zadaj váhu dieťaťa.' };
-    const kg = num(weight, 1).replace(/,0$/, '') + ' kg';
-
-    if (form.ibuSyrup) {
-      const r = ibuprofenSyrup(form.ibuSyrup, weight);
-      if (!r) return { ok: false, message: 'Tabuľka na stránke je pre 6 – 20 kg (' + kg + ' je mimo) – poraď sa s lekárom' + (weight >= 21 ? ', staršiemu dieťaťu tablety podľa veku.' : '.') };
-      return {
-        ok: true,
-        ...base,
-        dose: ml(r.ml) + ' ml sirupu po 8 hod.',
-        row: 'Riadok tabuľky: ' + r.kg + ' kg' + (r.kg === weight ? '' : ' (' + kg + ' v tabuľke nie je – nižší riadok)'),
-        lines: ['Max. denná dávka ' + ml(r.maxDay) + ' ml (' + ml(r.h6) + ' ml á 6 hod alebo ' + ml(r.h8) + ' ml á 8 hod).'],
-        record: { amount: r.ml, unit: 'ml' },
-        index: r.index,
-      };
+    if (n < x.minWeightKg) warnings.push(`Upozornenie: Hmotnosť je pod odporúčaným minimom (${x.minWeightKg}kg) pre ${d === 'paracetamol' ? 'paracetamol' : 'ibuprofén'}. Poraďte sa prosím s pediatrom.`);
+    if (u !== undefined) {
+      const months = 12 * u;
+      if (d === 'ibuprofen' && months < x.minAgeMonths) warnings.push('Upozornenie: Ibuprofén sa neodporúča pre deti mladšie ako 6 mesiacov bez lekárskeho poradenstva.');
+      if (d === 'paracetamol' && months < x.minAgeMonths) warnings.push('Upozornenie: Dávkovanie paracetamolu pre dojčatá mladšie ako 2 mesiace vyžaduje lekársky dohľad.');
     }
+    const doseMg = Math.round(n * x.dosePerKg);
+    let maxPerDayMg = Math.round(n * x.maxDailyDosePerKg);
+    if (maxPerDayMg > x.absoluteMaxDaily) {
+      maxPerDayMg = x.absoluteMaxDaily;
+      warnings.push(`Maximálna denná dávka je obmedzená na ${x.absoluteMaxDaily}mg bez ohľadu na hmotnosť.`);
+    }
+    const maxDosesPerDay = Math.floor(24 / x.minIntervalHours);
+    if (doseMg * maxDosesPerDay > maxPerDayMg) warnings.push(`Dôležité: Neprekračujte ${maxDosesPerDay} dávok za 24 hodín.`);
 
-    const b = band(form, weight);
-    if (b.below) return { ok: false, message: 'Pre ' + kg + ' tabuľka na stránke dávku neuvádza (od ' + form.from + ' kg) – poraď sa s lekárom.' };
-    if (b.above) return { ok: false, message: 'Pre ' + kg + ' tabuľka pre túto formu dávku neuvádza – zvoľ inú formu alebo sa poraď s lekárom.' };
-    return { ok: true, ...base, dose: b.row[1], row: 'Riadok tabuľky: ' + b.row[2], lines: [], record: b.row[3], index: b.index };
+    let doseMl, suppositoryCount, suppositoryStrengthMg, tabletCount, tabletStrengthMg;
+    if (i === 'suspension') {
+      const conc = c || x.defaultConcentration;
+      if (conc > 0) doseMl = parseFloat((doseMg / conc).toFixed(2));
+    } else if (i === 'suppository') {
+      if (m && m > 0) {
+        suppositoryCount = Math.round((doseMg / m) * 2) / 2;
+        suppositoryStrengthMg = m;
+        if (suppositoryCount > 1) warnings.push(`Upozornenie: Výpočet vyžaduje ${suppositoryCount} ${suppositoryCount === 1.5 ? 'čípku' : 'čípky'}. Zvážte použitie väčšej sily alebo sa poraďte s lekárom.`);
+        else if (suppositoryCount === 0.5) warnings.push('Čípok je potrebné rozdeliť na polovicu.');
+      }
+    } else if (i === 'tablet') {
+      if (p.tabletStrengthMg && p.tabletStrengthMg > 0) {
+        tabletCount = Math.round(2 * (doseMg / p.tabletStrengthMg)) / 2;
+        tabletStrengthMg = p.tabletStrengthMg;
+        if (tabletCount > 1) warnings.push(`Upozornenie: Výpočet vyžaduje ${tabletCount} tabliet. Zvážte použitie väčšej sily alebo sa poraďte s lekárom.`);
+        else if (tabletCount === 0.5) warnings.push('Tabletu je potrebné rozdeliť na polovicu.');
+      } else warnings.push('Zadajte silu tablety v mg.');
+    }
+    if (warnings.length === 0) {
+      if (i === 'suspension') warnings.push('Vždy používajte odmeriacie zariadenie priložené k lieku.');
+      else if (i === 'suppository') warnings.push('Dodržujte pokyny na vkladanie čípkov podľa príbalového letáku.');
+      else if (i === 'tablet') warnings.push('Tablety zapite dostatočným množstvom vody a dodržujte odporúčané dávkovanie.');
+    }
+    return { doseMg, doseMl, suppositoryCount, suppositoryStrengthMg, tabletCount, tabletStrengthMg, minIntervalHours: x.minIntervalHours, maxIntervalHours: x.maxIntervalHours, maxPerDayMg, maxDosesPerDay, warnings, isValid: true };
   }
 
-  // tabuľka na zobrazenie (rovnaký tvar ako bands): [kg, dávka, riadok]
-  for (const f of Object.values(MEDS.ibuprofen.forms)) {
-    if (!f.ibuSyrup) continue;
-    f.bands = IBU_SYRUP.map((r) => [r[0], ml(r[1] * f.ibuSyrup) + ' ml po 8 hod. (max. ' + ml(r[2] * f.ibuSyrup) + ' ml/deň)', r[0] + ' kg']);
+  // ---- zápis výsledku (ako na stránke) ----
+
+  const dec = (v) => String(v).replace('.', ',');
+  const count = (v) => (v === 0.5 ? '½' : v === 1.5 ? '1½' : dec(v));
+  const suppWord = (v) => (v === 1 ? 'čípok' : v === 0.5 || v === 1.5 ? 'čípku' : v >= 5 ? 'čípkov' : 'čípky');
+  const tabWord = (v) => (v === 1 ? 'tableta' : v >= 5 ? 'tabliet' : 'tablety');
+  const times = (strength, v) => strength + 'mg ' + (v > 1 || v === 0.5 ? '× ' + dec(v) : '');
+
+  /** Výsledok na zobrazenie: { dose, detail, frequency, maxDoses, record: { amount, unit } }. */
+  function describe(r) {
+    let dose = r.doseMg + ' mg';
+    let detail = '';
+    let record = null;
+    if (r.doseMl) {
+      dose = dec(r.doseMl) + ' ml';
+      detail = '(' + r.doseMg + ' mg)';
+      record = { amount: r.doseMl, unit: 'ml' };
+    } else if (r.suppositoryCount) {
+      dose = count(r.suppositoryCount) + ' ' + suppWord(r.suppositoryCount);
+      detail = '(' + times(r.suppositoryStrengthMg, r.suppositoryCount) + ' = ' + r.doseMg + ' mg)';
+      record = { amount: r.suppositoryCount, unit: 'čípok' };
+    } else if (r.tabletCount) {
+      dose = count(r.tabletCount) + ' ' + tabWord(r.tabletCount);
+      detail = '(' + times(r.tabletStrengthMg, r.tabletCount) + ' = ' + r.doseMg + ' mg)';
+      record = { amount: r.tabletCount, unit: 'tbl' };
+    }
+    return {
+      dose,
+      detail,
+      frequency: 'Každých ' + r.minIntervalHours + '–' + r.maxIntervalHours + ' hodín',
+      maxDoses: 'Maximum ' + r.maxDosesPerDay + ' dávok denne',
+      record,
+    };
   }
 
-  root.ZDRAVKO_FEVER = { SOURCE, MEDS, IBU_SYRUP, RULES, ALTERNATE, WRAPS, calc, ibuprofenSyrup };
+  root.ZDRAVKO_FEVER = { SOURCE, CONFIG, MEDS, FORMS, STRENGTHS, INFO, calculateDose, describe };
 })(typeof window !== 'undefined' ? window : globalThis);

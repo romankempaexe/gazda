@@ -352,3 +352,24 @@ test('dávkovanie: upozornenie so všetkými údajmi o dávke', () => {
   assert.match(late.body, /Toto je posledná dávka liečby/);
   assert.match(doseMessage(course, '2026-11-17T19:00:00.000Z').body, /Ďalšia dávka: zajtra 8:00/);
 });
+
+test('záznam zapísaný bez internetu: opakované odoslanie s clientId sa neuloží dvakrát', async () => {
+  const { householdId, api } = await family('offline@example.com');
+  const m = await api.saveMember(householdId, { name: 'Ferko', birthDate: '2022-03-01' });
+  const clientId = '0b7c2c1e-5a8f-4d2e-9f00-1234567890ab';
+  const given = new Date(Date.now() - 2 * 3600000).toISOString(); // podané pred 2 h, odoslané až teraz
+  const data = { clientId, recordedAt: given, temperature: 38.9, medicine: { name: 'Paracetamol', dosage: '5 ml', substanceId: 'paracetamol' } };
+  const first = await api.addRecords(m.id, data);
+  assert.deepEqual(first.map((r) => r.id), [clientId + '-t', clientId + '-m']);
+  assert.equal(first[1].recordedAt, given);
+  const second = await api.addRecords(m.id, data);
+  assert.deepEqual(second, first);
+  const recs = (await api.getData(householdId)).records.filter((r) => r.memberId === m.id);
+  assert.equal(recs.length, 2);
+  // pripomienka „o 4 h“ ešte platí, staré (už minulé) sa nevytvárajú
+  const rem = (await t.env.DB.prepare('SELECT kind FROM zdravko_reminders WHERE record_id = ?').bind(clientId + '-m').all()).results;
+  assert.deepEqual(rem.map((r) => r.kind), ['alt_4h', 'alt_6h']);
+  // neplatné clientId sa ignoruje – záznam dostane bežné id
+  const [plain] = await api.addRecords(m.id, { clientId: 'x', recordedAt: given, temperature: 37 });
+  assert.notEqual(plain.id, 'x-t');
+});

@@ -234,15 +234,33 @@ export function notifyOthers(c, householdId, message) {
  * data = { recordedAt, temperature?, medicine?: { name, dosage, substanceId, courseId? }, rest?: { method, durationHours } }
  * courseId = podaná dávka z dávkovania (pripomienky striedania liekov proti horúčke sa vtedy nepočítajú).
  */
+const CLIENT_ID_RE = /^[A-Za-z0-9-]{16,64}$/;
+
+/** Už uložené záznamy člena s danými id (v poradí teplota, liek, metóda). */
+async function savedRecords(c, memberId, ids) {
+  const { results } = await c.db
+    .prepare(`SELECT * FROM zdravko_records WHERE member_id = ? AND id IN (${ids.map(() => '?').join(', ')})`)
+    .bind(memberId, ...ids)
+    .all();
+  return ids.map((id) => results.find((r) => r.id === id)).filter(Boolean).map(toRecord);
+}
+
 export async function addRecords(c, memberId, data) {
   const m = await findMember(c, memberId);
   data = data && typeof data === 'object' ? data : {};
+  // Záznam zapísaný bez internetu sa môže odoslať viackrát (spojenie padlo až po uložení) –
+  // s clientId majú riadky stále rovnaké id a druhé odoslanie len vráti už uložené.
+  const clientId = CLIENT_ID_RE.test(data.clientId || '') ? data.clientId : '';
+  const idFor = (suffix) => (clientId ? clientId + '-' + suffix : uuid());
+  const saved = () => (clientId ? savedRecords(c, m.id, ['t', 'm', 'r'].map(idFor)) : []);
+  const already = await saved();
+  if (already.length) return already;
   const recordedAt = instant(data.recordedAt, 'Zadaj čas záznamu.', { maxFutureDays: 1 });
   const now = nowIso();
   const rows = [];
   const base = { household_id: m.household_id, member_id: m.id, recorded_at: recordedAt, created_by: c.email, created_at: now, updated_at: now };
   if (data.temperature !== undefined && data.temperature !== null && data.temperature !== '') {
-    rows.push({ ...base, id: uuid(), type: 'temperature', temperature: num(data.temperature, 30, 45, 'Teplota musí byť medzi 30 a 45 °C.') });
+    rows.push({ ...base, id: idFor('t'), type: 'temperature', temperature: num(data.temperature, 30, 45, 'Teplota musí byť medzi 30 a 45 °C.') });
   }
   let medicine = null;
   if (data.medicine && typeof data.medicine === 'object') {
@@ -256,7 +274,7 @@ export async function addRecords(c, memberId, data) {
     }
     medicine = {
       ...base,
-      id: uuid(),
+      id: idFor('m'),
       type: 'medicine',
       medicine_name: name,
       dosage: String(data.medicine.dosage ?? '').trim().slice(0, 40),
@@ -267,7 +285,7 @@ export async function addRecords(c, memberId, data) {
   }
   if (data.rest && typeof data.rest === 'object') {
     if (!Object.hasOwn(REST_METHODS, data.rest.method)) throw new AppError('Vyber fyzikálnu metódu.');
-    rows.push({ ...base, id: uuid(), type: 'rest', rest_method: data.rest.method, duration_hours: num(data.rest.durationHours ?? 1, 0, 24, 'Trvanie zadaj v hodinách (0 – 24).') });
+    rows.push({ ...base, id: idFor('r'), type: 'rest', rest_method: data.rest.method, duration_hours: num(data.rest.durationHours ?? 1, 0, 24, 'Trvanie zadaj v hodinách (0 – 24).') });
   }
   if (!rows.length) throw new AppError('Zadaj teplotu, liek alebo fyzikálnu metódu.');
   const temperature = rows.find((r) => r.type === 'temperature');
@@ -299,7 +317,14 @@ export async function addRecords(c, memberId, data) {
       if (fire > Date.now()) statements.push(add.bind(m.household_id, medicine.id, kind, new Date(fire).toISOString(), title, body));
     }
   }
-  await c.db.batch(statements);
+  try {
+    await c.db.batch(statements);
+  } catch (err) {
+    // to isté odoslanie dorazilo dvakrát naraz – prvé už uložilo
+    const again = /UNIQUE/i.test(String(err && err.message)) ? await saved() : [];
+    if (again.length) return again;
+    throw err;
+  }
 
   const message = recordMessage(medicine || temperature ? await displayName(c) : '', m, recordedAt, temperature, medicine);
   if (message) await notifyOthers(c, m.household_id, message);

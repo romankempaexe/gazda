@@ -226,6 +226,29 @@
     return drugInfoShards[n].then((s) => (s.names[name] ? s.pil[s.names[name]] : ''));
   }
 
+  /**
+   * Popisy liekov aj bez internetu: všetkých 32 častí (≈ 5 MB) sa raz stiahne do pamäte telefónu
+   * (ukladá ich service worker). Pri ďalšom otvorení sa sťahujú len tie, ktoré v pamäti chýbajú.
+   */
+  let drugInfoCaching = false;
+  async function cacheDrugInfo() {
+    if (drugInfoCaching || !window.caches || !navigator.serviceWorker || !navigator.serviceWorker.controller || navigator.onLine === false) return;
+    drugInfoCaching = true;
+    try {
+      for (let n = 0; n < 32; n++) {
+        const url = '/zdravko/drug-info/' + String(n).padStart(2, '0') + '.json';
+        if (await caches.match(url)) continue;
+        const res = await fetch(url); // service worker si odpoveď uloží
+        if (!res.ok) break;
+        await res.arrayBuffer();
+      }
+    } catch (e) {
+      // skúsi sa pri ďalšom otvorení
+    } finally {
+      drugInfoCaching = false;
+    }
+  }
+
   const drugForms = (d) => d.forms.map(([f, sily]) => f + (sily ? ' – ' + sily : ''));
 
   // ---- Databáza lekárov (doctors.js) ------------------------------------------------------------
@@ -343,10 +366,11 @@
     if (!S.hh) return;
     const fresh = await (quiet ? apiQuiet : api)('zdravko/getData', S.hh);
     if (fresh.householdId !== S.hh) return;
-    S.data = fresh;
     try {
       localStorage.setItem(snapKey(), JSON.stringify(fresh));
     } catch (e) {}
+    S.data = fresh;
+    mergeOutbox();
   }
 
   let checking = false;
@@ -367,6 +391,144 @@
   }
   setInterval(checkRev, 8000);
   document.addEventListener('visibilitychange', () => !document.hidden && checkRev());
+
+  // ---- Záznamy bez internetu ------------------------------------------------------------------------
+  // Teplota, liek, zábal aj podaná dávka sa dajú zapísať aj bez signálu: uložia sa v telefóne
+  // (s časom podania) a odošlú sa samé, keď je internet. Kým nie sú na serveri, ukazujú sa so
+  // štítkom „Čaká na odoslanie“. clientId zaručí, že ani opakované odoslanie nič nezapíše dvakrát.
+
+  const outboxKey = (hh) => 'zdravko.outbox.' + hh;
+  const readOutbox = (hh = S.hh) => FG.readJson(outboxKey(hh)) || [];
+  const writeOutbox = (hh, list) => FG.writeStore(outboxKey(hh), list.length ? JSON.stringify(list) : null);
+  const PART = { t: 'temperature', m: 'medicine', r: 'rest' };
+  const QUEUED_MSG = 'Bez internetu – záznam je uložený v telefóne a odošle sa sám, keď bude signál';
+
+  function newClientId() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) + '-' + Math.random().toString(36).slice(2);
+  }
+
+  /** Chyba, po ktorej sa oplatí skúsiť odoslať znova (bez signálu, výpadok servera, odhlásenie). */
+  const transient = (err) => Boolean(err && (err.offline || FG.isLoginRequired(err) || !err.status || err.status >= 500 || err.status === 429));
+
+  /** Záznamy z fronty v tvare ako zo servera (id také, aké dostanú na serveri). */
+  function outboxRecords(item) {
+    const d = item.data;
+    const base = { memberId: item.memberId, recordedAt: d.recordedAt, createdBy: '', pending: true, failed: item.error || '' };
+    const out = [];
+    if (d.temperature !== undefined && d.temperature !== null && d.temperature !== '') {
+      out.push({ ...base, id: item.cid + '-t', type: 'temperature', temperature: Number(String(d.temperature).replace(',', '.')) });
+    }
+    if (d.medicine) {
+      const x = d.medicine;
+      out.push({ ...base, id: item.cid + '-m', type: 'medicine', medicineName: x.name, dosage: x.dosage || '', substanceId: x.substanceId || '', courseId: x.courseId || '' });
+    }
+    if (d.rest) out.push({ ...base, id: item.cid + '-r', type: 'rest', method: d.rest.method, durationHours: d.rest.durationHours ?? 1 });
+    return out;
+  }
+
+  /** Pridá do S.data.records ešte neodoslané záznamy (zoradené podľa času ako zo servera). */
+  function mergeOutbox() {
+    if (!S.data || S.data.householdId !== S.hh) return;
+    const server = S.data.records.filter((r) => !r.pending);
+    const known = new Set(server.map((r) => r.id));
+    const extra = readOutbox().flatMap(outboxRecords).filter((r) => !known.has(r.id));
+    S.data.records = extra.length ? server.concat(extra).sort((a, b) => a.recordedAt.localeCompare(b.recordedAt)) : server;
+  }
+
+  function updateOutbox(hh, cid, change) {
+    const list = readOutbox(hh);
+    const i = list.findIndex((x) => x.cid === cid);
+    if (i === -1) return;
+    const item = change(list[i]);
+    if (item) list[i] = item;
+    else list.splice(i, 1);
+    writeOutbox(hh, list);
+  }
+
+  /** Zruší jednu časť neodoslaného záznamu (teplotu, liek alebo zábal). */
+  function dropPending(id) {
+    const cid = id.slice(0, -2);
+    updateOutbox(S.hh, cid, (item) => {
+      const data = { ...item.data };
+      delete data[PART[id.slice(-1)]];
+      return data.temperature !== undefined || data.medicine || data.rest ? { ...item, data } : null;
+    });
+    mergeOutbox();
+  }
+
+  /**
+   * Uloží záznam (teplota / liek / zábal naraz). S internetom hneď na server, bez neho (alebo pri
+   * výpadku servera) do fronty v telefóne. Vráti 'sent' alebo 'queued'; zlé údaje vyhodia chybu.
+   */
+  async function addRecord(m, data) {
+    const item = { cid: newClientId(), memberId: m.id, data: { ...data } };
+    item.data.clientId = item.cid;
+    if (navigator.onLine !== false) {
+      try {
+        await api('zdravko/addRecords', m.id, item.data);
+        try {
+          await load(true);
+        } catch (e) {
+          // uložené je – čerstvé údaje prídu s ďalšou kontrolou
+        }
+        return 'sent';
+      } catch (err) {
+        if (!transient(err)) throw err;
+      }
+    }
+    if (item.data.temperature !== undefined && item.data.temperature !== '') {
+      const t = Number(String(item.data.temperature).replace(',', '.'));
+      if (!(t >= 30 && t <= 45)) throw new Error('Teplota musí byť medzi 30 a 45 °C.');
+    }
+    const hh = S.hh;
+    writeOutbox(hh, [...readOutbox(hh), item]);
+    if (!readOutbox(hh).some((x) => x.cid === item.cid)) throw new Error('Bez internetu sa záznam nepodarilo uložiť ani do telefónu (plná pamäť?).');
+    mergeOutbox();
+    return 'queued';
+  }
+
+  let flushing = false;
+  /** Odošle čakajúce záznamy (v poradí, ako vznikli). */
+  async function flushOutbox() {
+    const hh = S.hh;
+    if (flushing || !hh || navigator.onLine === false || !readOutbox(hh).some((x) => !x.error)) return;
+    flushing = true;
+    let sent = 0;
+    let failed = 0;
+    try {
+      for (const item of readOutbox(hh)) {
+        if (item.error) continue;
+        try {
+          await apiQuiet('zdravko/addRecords', item.memberId, item.data);
+          updateOutbox(hh, item.cid, () => null);
+          sent++;
+        } catch (err) {
+          if (transient(err)) break;
+          // napr. dávkovanie medzičasom niekto vymazal – ostane v zozname s chybou, nech sa nestratí
+          updateOutbox(hh, item.cid, (x) => ({ ...x, error: FG.errorMessage(err) }));
+          failed++;
+        }
+      }
+    } finally {
+      flushing = false;
+    }
+    if (S.hh !== hh) return;
+    if (sent) {
+      try {
+        await load(true);
+      } catch (e) {
+        mergeOutbox();
+      }
+    } else mergeOutbox();
+    if (!modalOpen()) render();
+    if (failed) toast('Niektorý záznam z obdobia bez internetu sa nepodarilo uložiť – pozri záznamy', true);
+    else if (sent) toast(sent === 1 ? 'Záznam z obdobia bez internetu odoslaný' : 'Záznamy z obdobia bez internetu odoslané (' + sent + ')');
+  }
+
+  window.addEventListener('online', () => flushOutbox());
+  document.addEventListener('visibilitychange', () => !document.hidden && flushOutbox());
+  setInterval(flushOutbox, 20000);
 
   async function act(fn, ok) {
     try {
@@ -883,6 +1045,13 @@
     }));
     $('view').querySelectorAll('[data-del]').forEach((b) => {
       b.onclick = async () => {
+        const rec = S.data.records.find((r) => r.id === b.dataset.del);
+        if (rec && rec.pending) {
+          if (!(await FG.confirmDialog('Zrušiť neodoslaný záznam?', 'Záznam je zatiaľ len v tomto telefóne.', 'Zrušiť záznam', true))) return;
+          dropPending(rec.id);
+          render();
+          return toast('Neodoslaný záznam zrušený');
+        }
         if (!(await FG.confirmDialog('Vymazať záznam?', '', 'Vymazať', true))) return;
         act(() => api('zdravko/deleteRecord', b.dataset.del), 'Záznam vymazaný');
       };
@@ -904,7 +1073,9 @@
     const med = latest('medicine');
     const temp = latest('temperature');
     if (!med && !temp) return ''; // za posledné 2 dni nič
-    const when = (r) => esc(dayLabel(ymd(new Date(r.recordedAt)))) + ' ' + hm(r.recordedAt) + ' · <span data-ago="' + esc(r.recordedAt) + '">' + esc(ago(r.recordedAt)) + '</span>';
+    const when = (r) =>
+      esc(dayLabel(ymd(new Date(r.recordedAt)))) + ' ' + hm(r.recordedAt) + ' · <span data-ago="' + esc(r.recordedAt) + '">' + esc(ago(r.recordedAt)) + '</span>' +
+      (r.pending ? ' · <span class="zd-pending-inline">čaká na odoslanie</span>' : '');
     let next = '';
     if (med && (med.substanceId === 'ibuprofen' || med.substanceId === 'paracetamol')) {
       const ok = Date.parse(med.recordedAt) + SAME_MS;
@@ -957,6 +1128,14 @@
     );
   }
 
+  /** Štítok záznamu, ktorý ešte nie je na serveri. */
+  function pendingTag(r) {
+    if (!r.pending) return '';
+    return r.failed
+      ? '<div class="zd-pending failed"><span class="ms">warning</span>Neuložené: ' + esc(r.failed) + '</div>'
+      : '<div class="zd-pending"><span class="ms">schedule</span>Čaká na odoslanie</div>';
+  }
+
   function timeline(recs) {
     const groups = [];
     for (const r of [...recs].sort((a, b) => b.recordedAt.localeCompare(a.recordedAt))) {
@@ -979,7 +1158,7 @@
             g.items
               .map((r) =>
                 '<div class="zd-rec ' + r.type + (r.type === 'temperature' ? ' t-' + tempClass(r.temperature) : '') + '"><span class="ms">' + recordIcon(r) + '</span>' +
-                '<div><b>' + esc(recordTitle(r)) + '</b> ' + esc(recordDetail(r)) + '</div>' +
+                '<div><b>' + esc(recordTitle(r)) + '</b> ' + esc(recordDetail(r)) + pendingTag(r) + '</div>' +
                 '<button type="button" class="icon-btn small" data-del="' + esc(r.id) + '" title="Vymazať"><span class="ms">delete</span></button></div>')
               .join('') +
             '</div></div>'
@@ -1065,11 +1244,10 @@
   async function saveQuick(m, data, button, message) {
     button.disabled = true;
     try {
-      await api('zdravko/addRecords', m.id, data);
+      const how = await addRecord(m, data);
       closeModal(true);
-      await load(true);
       render();
-      toast(message);
+      toast(how === 'queued' ? QUEUED_MSG : message);
     } catch (err) {
       button.disabled = false;
       showError(err);
@@ -1770,14 +1948,13 @@
     if (!c) return;
     button.disabled = true;
     try {
-      await api('zdravko/addRecords', m.id, {
+      const how = await addRecord(m, {
         recordedAt: new Date().toISOString(),
         medicine: { name: c.medicineName, dosage: c.dosage, substanceId: c.substanceId, courseId: c.id },
       });
-      await load(true);
       render();
       const st = courseState(c);
-      toast('Dávka zapísaná' + (st.next ? ' – ďalšia ' + whenText(st.next.ms) : ''));
+      toast((how === 'queued' ? 'Dávka zapísaná v telefóne – odošle sa, keď bude internet' : 'Dávka zapísaná') + (st.next ? ' – ďalšia ' + whenText(st.next.ms) : ''));
     } catch (err) {
       button.disabled = false;
       showError(err);
@@ -2182,6 +2359,7 @@
     if (!S.hh) return render();
     FG.setHousehold(S.hh);
     if (!S.data || S.data.householdId !== S.hh) S.data = FG.readJson(snapKey());
+    mergeOutbox();
     reopenLast();
     render();
     try {
@@ -2191,6 +2369,8 @@
       if (err.offline && S.data) toast('Bez internetu – ukazujem posledné uložené údaje');
       else if (!FG.isLoginRequired(err)) showError(err);
     }
+    flushOutbox();
+    cacheDrugInfo();
   }
 
   S.view = history.state && history.state.name ? history.state : { name: 'home', tab: 'members' };

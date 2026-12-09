@@ -351,6 +351,27 @@ button.zd-last-card {
   color: var(--muted);
 }
 
+/* záznam zapísaný bez internetu – ešte nie je na serveri */
+.zd-pending {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.zd-pending .ms {
+  font-size: 16px;
+}
+.zd-pending.failed {
+  color: #dc2626;
+}
+.zd-pending-inline {
+  font-weight: 600;
+  color: var(--muted);
+}
+
 .zd-temp input {
   flex: 1 1 110px;
 }

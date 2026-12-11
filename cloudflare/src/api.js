@@ -207,6 +207,7 @@ export async function deleteHousehold(c, householdId) {
     del('quickstash_entries'),
     del('quickstash_sync'),
     del('zdravko_courses'),
+    del('zdravko_reports'),
     del('zdravko_reminders'),
     del('zdravko_records'),
     del('zdravko_measurements'),

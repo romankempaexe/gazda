@@ -77,6 +77,16 @@ export const toCourse = (r) => ({
   createdAt: r.created_at,
 });
 
+export const toReport = (r) => ({
+  ...JSON.parse(r.data || '{}'),
+  id: r.id,
+  memberId: r.member_id,
+  date: r.report_date,
+  hasImage: Boolean(r.has_image ?? r.image),
+  createdBy: r.created_by,
+  createdAt: r.created_at,
+});
+
 const toMeasurement = (r) => ({ id: r.id, memberId: r.member_id, measuredAt: r.measured_at, weight: r.weight, height: r.height, head: r.head });
 
 // ---- Kontroly ---------------------------------------------------------------------------------
@@ -135,12 +145,14 @@ function memberFields(data) {
 export async function getData(c, householdId) {
   await requireFamilyMember(c, householdId);
   const q = (sql) => c.db.prepare(sql).bind(householdId);
-  const [household, members, records, measurements, courses] = await c.db.batch([
+  const [household, members, records, measurements, courses, reports] = await c.db.batch([
     q('SELECT zdravko_rev FROM households WHERE id = ?'),
     q('SELECT * FROM zdravko_members WHERE household_id = ? ORDER BY birth_date, created_at'),
     q('SELECT * FROM zdravko_records WHERE household_id = ? ORDER BY recorded_at'),
     q('SELECT * FROM zdravko_measurements WHERE household_id = ? ORDER BY measured_at'),
     q('SELECT * FROM zdravko_courses WHERE household_id = ? ORDER BY start_date, created_at'),
+    // história správ od lekára – bez fotiek (tie sa načítajú až pri otvorení / PDF)
+    q("SELECT id, member_id, report_date, data, image <> '' AS has_image, created_by, created_at FROM zdravko_reports WHERE household_id = ? ORDER BY report_date DESC, created_at DESC"),
   ]);
   return {
     householdId,
@@ -149,6 +161,7 @@ export async function getData(c, householdId) {
     records: records.results.map(toRecord),
     measurements: measurements.results.map(toMeasurement),
     courses: courses.results.map(toCourse),
+    reports: reports.results.map(toReport),
   };
 }
 
@@ -191,6 +204,7 @@ export async function deleteMember(c, memberId) {
   await c.db.batch([
     c.db.prepare('DELETE FROM zdravko_reminders WHERE record_id IN (SELECT id FROM zdravko_records WHERE member_id = ?)').bind(m.id),
     c.db.prepare('DELETE FROM zdravko_courses WHERE member_id = ?').bind(m.id),
+    c.db.prepare('DELETE FROM zdravko_reports WHERE member_id = ?').bind(m.id),
     c.db.prepare('DELETE FROM zdravko_records WHERE member_id = ?').bind(m.id),
     c.db.prepare('DELETE FROM zdravko_measurements WHERE member_id = ?').bind(m.id),
     c.db.prepare('DELETE FROM zdravko_members WHERE id = ?').bind(m.id),

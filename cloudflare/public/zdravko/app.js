@@ -2469,7 +2469,9 @@
         : '') +
       '<details class="zd-rdetails"><summary><span class="ms">notes</span>Prepis správy</summary><pre class="zd-rtextraw">' + esc(res.text) + '</pre>' +
       '<button type="button" class="btn small tonal" id="fixText"><span class="ms">edit</span>Opraviť text a rozobrať znova</button></details>' +
+      (res.hasImage ? '<details class="zd-rdetails" id="photoBox"><summary><span class="ms">image</span>Fotka správy</summary><div class="zd-rphoto muted">Načítavam…</div></details>' : '') +
       '<div class="zd-ractions"><button type="button" class="btn tonal small" id="printReport"><span class="ms">picture_as_pdf</span>PDF / tlač</button>' +
+      (res.hasImage ? '<button type="button" class="btn tonal small" id="downloadPhoto"><span class="ms">download</span>Stiahnuť fotku</button>' : '') +
       '<button type="button" class="btn text small danger-text" id="delReport"><span class="ms">delete</span>Vymazať z histórie</button></div>' +
       (R.eventSaved ? '' : '<label class="zd-rcheck"><input type="checkbox" id="saveEvent"' + (R.saveEvent ? ' checked' : '') + '> Zapísať návštevu do kalendára (diagnóza a lieky v poznámke)</label>') +
       '<div class="grid-note">Rozbor robí AI a môže sa pomýliť – dávky vždy skontroluj podľa správy, lekára alebo príbalového letáku.</div>';
@@ -2494,6 +2496,22 @@
     if (fc) fc.onclick = () => go({ name: 'member', memberId: m.id, tab: 'dose' });
     $('fixText').onclick = () => reportTextForm(m, res.text, res.id);
     $('printReport').onclick = () => printReport(m, R);
+    if (res.hasImage) {
+      $('downloadPhoto').onclick = () => downloadReportPhoto(m, res);
+      $('photoBox').addEventListener('toggle', () => {
+        const box = $('photoBox');
+        if (!box.open || box.dataset.loaded) return;
+        box.dataset.loaded = '1';
+        reportPhoto(res).then(
+          (url) => {
+            const div = box.querySelector('.zd-rphoto');
+            div.classList.remove('muted');
+            div.innerHTML = '<img src="' + esc(url) + '" alt="Fotka správy">';
+          },
+          (err) => (box.querySelector('.zd-rphoto').textContent = err.message)
+        );
+      });
+    }
     $('delReport').onclick = async () => {
       if (!(await FG.confirmDialog('Vymazať správu z histórie?', 'Spustené dávkovania a záznam v kalendári ostanú.', 'Vymazať', true))) return;
       try {
@@ -2613,6 +2631,39 @@
     );
   }
 
+  // Fotky správ sa sťahujú až keď treba a v rámci otvorenej appky sa pamätajú.
+  const reportPhotos = {};
+  function reportPhoto(res) {
+    if (!reportPhotos[res.id]) {
+      reportPhotos[res.id] = apiQuiet('zdravko/getReportImage', res.id).catch((err) => {
+        delete reportPhotos[res.id];
+        throw err;
+      });
+    }
+    return reportPhotos[res.id];
+  }
+
+  /** Uloží fotku správy do telefónu (súbor JPG „Sprava-misko-2026-12-11.jpg“). */
+  async function downloadReportPhoto(m, res) {
+    try {
+      const url = await reportPhoto(res);
+      if (!url) return toast('Táto správa bola zadaná textom – fotka nie je.', true);
+      const blob = await (await fetch(url)).blob();
+      // bez diakritiky – inak prehliadač názov zahodí a uloží súbor ako „download“
+      const name = ('Sprava-' + fold(m.name) + '-' + (res.date || today())).replace(/[^a-z0-9-]+/gi, '-') + '.jpg';
+      const file = new File([blob], name, { type: blob.type || 'image/jpeg' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(file);
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    } catch (err) {
+      showError(err);
+    }
+  }
+
   async function openReport(m, id) {
     const rep = reportsOf(m.id).find((r) => r.id === id);
     if (!rep) return;
@@ -2630,7 +2681,7 @@
     let image = '';
     if (res.hasImage) {
       try {
-        image = await api('zdravko/getReportImage', res.id);
+        image = await reportPhoto(res);
       } catch (err) {
         // PDF aj bez fotky
       }

@@ -29,6 +29,7 @@ import * as zdravko from './zdravko/api.js';
 import * as zdravkoCourses from './zdravko/courses.js';
 import { importFirebase as zdravkoImport } from './zdravko/import.js';
 import { sendZdravkoReminders } from './zdravko/notifications.js';
+import { analyzeReport as zdravkoAnalyzeReport } from './zdravko/report.js';
 import * as quickstash from './quickstash/api.js';
 import * as quickstashLock from './quickstash/lock.js';
 import * as financie from './financie/api.js';
@@ -119,6 +120,7 @@ const METHODS = {
   'zdravko/stopCourse': zdravkoCourses.stopCourse,
   'zdravko/deleteCourse': zdravkoCourses.deleteCourse,
   'zdravko/importFirebase': zdravkoImport,
+  'zdravko/analyzeReport': zdravkoAnalyzeReport,
   // QuickStash
   'quickstash/getData': quickstash.getData,
   'quickstash/getRev': quickstash.getRev,
@@ -155,7 +157,7 @@ const METHODS = {
 };
 
 // Väčšie telo požiadavky: fotky položiek (zmenšené v prehliadači), import zálohy QuickStashu a Excelu Financií.
-const LARGE_BODY = new Set(['skladko/saveItem', 'skladko/setItemImage', 'quickstash/importEntries', 'quickstash/syncFile', 'financie/importExcel']);
+const LARGE_BODY = new Set(['skladko/saveItem', 'skladko/setItemImage', 'quickstash/importEntries', 'quickstash/syncFile', 'financie/importExcel', 'zdravko/analyzeReport']);
 const MAX_LARGE_BODY = 1024 * 1024;
 
 const MAX_BODY = 256 * 1024;
@@ -278,7 +280,7 @@ async function context(request, env, url, ctx) {
     // Upozornenia sa posielajú až po odoslaní odpovede (nezdržia aplikáciu).
     waitUntil: ctx && ctx.waitUntil ? ctx.waitUntil.bind(ctx) : null,
     fetch: env.TEST_FETCH, // v testoch náhrada za Lidl; inak globálny fetch
-    ai: env.TEST_AI || env.AI, // Workers AI (rozpoznávanie produktov v letákoch)
+    ai: env.TEST_AI || env.AI, // Workers AI (letáky, rozbor lekárskych správ)
     env, // tajné kľúče (napr. servisné účty Firebase na prenos zo starých aplikácií)
   };
 }

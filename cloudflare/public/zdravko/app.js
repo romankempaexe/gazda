@@ -24,7 +24,7 @@
     rest_otieranie: 'Otieranie',
   };
   const REMINDERS = { week_before: '1 týždeň pred', day_before: '1 deň pred', hour_before: '1 hodinu pred' };
-  const UNITS = [['tbl', 'tableta'], ['ml', 'mililiter'], ['kvp', 'kvapky'], ['kps', 'kapsula'], ['g', 'gram'], ['čípok', 'čípok']];
+  const UNITS = [['tbl', 'tableta'], ['ml', 'mililiter'], ['kvp', 'kvapky'], ['kps', 'kapsula'], ['g', 'gram'], ['čípok', 'čípok'], ['vdych', 'vdych (inhalátor)'], ['vstrek', 'vstrek (sprej)'], ['vrecko', 'vrecko']];
   // ten istý liek proti horúčke najskôr o 6 h (drmoravcikova.sk/teplota-u-dietata)
   const SAME_MS = 6 * 3600000;
   const RECENT_MS = 48 * 3600000; // prehľad navrchu a predvyplnenie: posledné 2 dni
@@ -735,6 +735,7 @@
       [m.weight ? fmt(m.weight, 2) + ' kg' : '', m.height ? fmt(m.height) + ' cm' : '', m.bloodGroup].filter(Boolean).map((x) => ' · ' + esc(x)).join('') +
       '</div></div><button type="button" class="icon-btn" id="editMember" title="Upraviť"><span class="ms">edit</span></button></div>';
     if (tab === 'calendar') renderCalendar(m, head);
+    else if (tab === 'meds' && S.view.report && S.report && S.report.memberId === m.id) renderReport(m, head);
     else if (tab === 'meds') renderCourses(m, head);
     else if (tab === 'dose') renderDosage(m, head);
     else if (tab === 'growth' && m.isChild) renderGrowth(m, head);
@@ -1886,9 +1887,14 @@
       'kým ju nikto nezapíše ako podanú, príde znova každú pol hodinu (najviac 6-krát, nie po ďalšej dávke). Dávkovanie vždy podľa lekára alebo príbalového letáku.</div>';
     $('view').querySelectorAll('[data-give-course]').forEach((b) => (b.onclick = () => giveDose(m, findCourse(b.dataset.giveCourse), b)));
     $('view').querySelectorAll('[data-course]').forEach((b) => (b.onclick = () => courseMenu(m, findCourse(b.dataset.course))));
-    fab('<button type="button" class="btn" id="addCourse"><span class="ms">add</span>Pridať dávkovanie</button>', (el) => {
-      el.querySelector('#addCourse').onclick = () => courseForm(m, null);
-    });
+    fab(
+      '<button type="button" class="btn tonal" id="scanReport" title="Správa od lekára – dávkovanie cez AI"><span class="ms">document_scanner</span>Správa</button>' +
+        '<button type="button" class="btn" id="addCourse"><span class="ms">add</span>Dávkovanie</button>',
+      (el) => {
+        el.querySelector('#addCourse').onclick = () => courseForm(m, null);
+        el.querySelector('#scanReport').onclick = () => reportStart(m);
+      }
+    );
   }
 
   const findCourse = (id) => (S.data.courses || []).find((c) => c.id === id);
@@ -2213,6 +2219,406 @@
       },
       { focus: false }
     );
+  }
+
+  // ---- Správa od lekára cez AI ---------------------------------------------------------------------------
+  //
+  // Fotka (alebo text) správy → server (zdravko/analyzeReport) ju prečíta a rozoberie → obrazovka na kontrolu:
+  // diagnóza, nálezy, zhrnutie, lieky s dávkovaním (dajú sa upraviť), lieky na teplotu podľa váhy, skratky.
+  // Vybrané lieky sa jedným ťuknutím spustia ako dávkovania a návšteva sa zapíše do kalendára.
+
+  const REPORT_TIMES = {
+    1: ['08:00'],
+    2: ['08:00', '20:00'],
+    3: ['08:00', '14:00', '20:00'],
+    4: ['08:00', '12:00', '16:00', '20:00'],
+    5: ['07:00', '11:00', '15:00', '19:00', '22:00'],
+    6: ['02:00', '06:00', '10:00', '14:00', '18:00', '22:00'],
+  };
+  const UNIT_LABEL = { tbl: 'tbl', ml: 'ml', kvp: 'kvapiek', kps: 'kps', g: 'g', 'čípok': 'čípok', vdych: 'vdych', vstrek: 'vstrek', vrecko: 'vrecko', odmerka: 'odmerka' };
+
+  /** Fotka → JPEG data URL do ~900 kB (dlhšia strana najviac 1800 px – text musí ostať čitateľný). */
+  function shrinkImage(file) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        let side = 1800;
+        let quality = 0.85;
+        let out = '';
+        for (let k = 0; k < 6; k++) {
+          const scale = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
+          const cv = document.createElement('canvas');
+          cv.width = Math.round(img.naturalWidth * scale);
+          cv.height = Math.round(img.naturalHeight * scale);
+          const ctx = cv.getContext('2d');
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(0, 0, cv.width, cv.height);
+          ctx.drawImage(img, 0, 0, cv.width, cv.height);
+          out = cv.toDataURL('image/jpeg', quality);
+          if (out.length < 900000) break;
+          side = Math.round(side * 0.8);
+          quality = Math.max(0.6, quality - 0.05);
+        }
+        resolve(out);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error('Fotku sa nepodarilo otvoriť. Skús iný formát (JPG, PNG).'));
+      };
+      img.src = url;
+    });
+  }
+
+  /** Úvod: odfotiť správu, vybrať fotku z galérie alebo vložiť text (napr. z eZdravia). */
+  function reportStart(m) {
+    openModal(
+      '<h2>Správa od lekára – ' + esc(m.name) + '</h2>' +
+        '<div class="subtitle">AI prečíta správu a pripraví dávkovanie liekov, vysvetlí diagnózu a skratky. Všetko pred uložením skontroluješ.</div>' +
+        '<div class="pick-list">' +
+        '<label class="btn"><span class="ms">photo_camera</span>Odfotiť správu<input type="file" accept="image/*" capture="environment" id="cam" hidden></label>' +
+        '<label class="btn tonal"><span class="ms">image</span>Vybrať fotku z galérie<input type="file" accept="image/*" id="gal" hidden></label>' +
+        '<button type="button" class="btn tonal" id="txt"><span class="ms">notes</span>Vložiť text správy</button>' +
+        '</div>' +
+        '<div class="hint">Tip: odfoť správu rovno, zblízka a pri dobrom svetle – nech je na fotke len text.</div>' +
+        '<div class="actions"><button type="button" class="btn text" id="cancel">Zrušiť</button></div>',
+      (root) => {
+        root.querySelector('#cancel').onclick = closeModal;
+        const pick = (inp) => {
+          inp.onchange = async () => {
+            const file = inp.files && inp.files[0];
+            if (!file) return;
+            try {
+              const image = await shrinkImage(file);
+              runReport(m, { image });
+            } catch (err) {
+              showError(err);
+            }
+          };
+        };
+        pick(root.querySelector('#cam'));
+        pick(root.querySelector('#gal'));
+        root.querySelector('#txt').onclick = () => reportTextForm(m, '');
+      },
+      { focus: false }
+    );
+  }
+
+  function reportTextForm(m, text) {
+    openModal(
+      '<h2>Text správy</h2><form id="f">' +
+        '<div class="field"><textarea name="text" rows="10" maxlength="6000" placeholder="Vlož alebo prepíš text správy od lekára…">' + esc(text) + '</textarea></div>' +
+        '<div class="actions"><button type="button" class="btn text" id="cancel">Zrušiť</button><button class="btn"><span class="ms">auto_awesome</span>Rozobrať</button></div></form>',
+      (root) => {
+        root.querySelector('#cancel').onclick = closeModal;
+        root.querySelector('#f').onsubmit = (e) => {
+          e.preventDefault();
+          const t = e.target.text.value.trim();
+          if (t.length < 10) return toast('Vlož text správy.', true);
+          runReport(m, { text: t });
+        };
+      },
+      { focus: 'textarea' }
+    );
+  }
+
+  async function runReport(m, input) {
+    openModal(
+      '<div class="zd-ai-wait"><div class="zd-ai-bar"><div class="spinner"></div></div><b>' + (input.image ? 'Čítam správu…' : 'Rozoberám správu…') + '</b>' +
+        '<div class="muted">AI ' + (input.image ? 'prepisuje text z fotky a ' : '') + 'pripravuje dávkovanie. Môže to trvať do pol minúty.</div></div>',
+      null,
+      { persistent: true, focus: false }
+    );
+    try {
+      const res = await apiQuiet('zdravko/analyzeReport', m.id, input);
+      closeModal(true);
+      await loadDrugs().catch(() => {});
+      S.report = reportState(m, res);
+      go({ name: 'member', memberId: m.id, tab: 'meds', report: 1 }, S.view.report);
+    } catch (err) {
+      closeModal(true);
+      showError(err);
+    }
+  }
+
+  /** Najpodobnejší liek z databázy ŠÚKL (názov + forma podľa jednotky a spôsobu podania). */
+  function matchDrug(med) {
+    const words = fold(med.name).split(/[^a-z0-9]+/).filter((w) => w.length >= 2);
+    const first = words.find((w) => w.length >= 4);
+    if (!first || !DRUGS) return null;
+    const hits = searchDrugs(first).filter((d) => d.fname.startsWith(first));
+    if (!hits.length) return null;
+    const route = fold(med.route + ' ' + med.form);
+    const score = (d) => {
+      const forms = fold(d.forms.map((f) => f.join(' ')).join(' '));
+      let sc = 0;
+      for (const w of words) if (w !== first && d.fall.includes(w)) sc += 2;
+      if (med.unit === 'ml' && /sirup|suspenz|roztok/.test(forms)) sc += 1;
+      if (med.unit === 'kvp' && /gto|kvapk|roztok/.test(forms)) sc += 1;
+      if ((med.unit === 'vdych' || med.unit === 'vstrek' || /inhal/.test(route)) && /inhal/.test(forms)) sc += 2;
+      if (/inhal/.test(route) && /roztok/.test(forms)) sc += 1;
+      if (/sirup/.test(route) && /sirup/.test(forms)) sc += 1;
+      if (med.unit === 'tbl' && /tablet/.test(forms)) sc += 1;
+      if (med.unit === 'čípok' && /cip|supp/.test(forms)) sc += 1;
+      if (/injek|infuz/.test(forms)) sc -= 3;
+      return sc;
+    };
+    return hits.map((d, i) => [score(d), i, d]).sort((a, b) => b[0] - a[0] || a[1] - b[1])[0][2];
+  }
+
+  /** Výsledok zo servera → stav obrazovky (každý liek sa dá upraviť a vybrať na spustenie). */
+  function reportState(m, res) {
+    const t = today();
+    const start = res.date && res.date > t ? res.date : t;
+    const passed = res.date && res.date < t ? daysDiff(res.date, t) : 0;
+    const meds = res.medicines.map((x) => {
+      const d = matchDrug(x);
+      const strength = x.strength || (d && d.forms[0] && d.forms[0][1]) || '';
+      return {
+        ...x,
+        drug: d ? d.name : '',
+        drugSubs: d ? d.subs : '',
+        substanceId: d ? drugSubstanceId(d) : '',
+        strength,
+        courseName: d ? d.name : x.name,
+        on: x.perDay > 0,
+        // dni od dátumu správy – ak je správa staršia, zostáva menej dní
+        courseDays: x.days ? Math.max(1, x.days - passed) : null,
+      };
+    });
+    return { memberId: m.id, res, meds, start, passed, saveEvent: true, saved: false };
+  }
+
+  const unitText = (n, u) => fmt(n, 2) + ' ' + (u === 'kvp' ? (n === 1 ? 'kvapka' : n >= 2 && n <= 4 ? 'kvapky' : 'kvapiek') : UNIT_LABEL[u] || u);
+  const mgText = (mg) => (mg < 1 ? fmt(mg * 1000, 0) + ' µg' : fmt(mg, 1) + ' mg');
+
+  function reportMedCard(x, i) {
+    const dur = x.courseDays ? plural(x.courseDays, 'deň', 'dni', 'dní') : x.until || 'do odvolania';
+    const math = x.math
+      ? '<div class="hint"><span class="ms">science</span>' + esc(mgText(x.math.doseMg) + ' v jednej dávke' + (x.math.dayMg ? ' · ' + mgText(x.math.dayMg) + ' za deň' : '') +
+        (x.math.mgPerKgDay ? ' · ' + fmt(x.math.mgPerKgDay, 1) + ' mg/kg/deň' : '')) + '</div>'
+      : '';
+    return (
+      '<div class="card zd-rmed' + (x.on ? '' : ' off') + '" data-rmed="' + i + '">' +
+      '<label class="zd-rmed-head"><input type="checkbox" data-on="' + i + '"' + (x.on ? ' checked' : '') + '>' +
+      '<div class="card-body"><div class="card-title">' + esc(x.drug || x.name) + '</div>' +
+      '<div class="card-sub">' + esc([x.drugSubs, x.route].filter(Boolean).join(' · ')) + '</div></div></label>' +
+      '<div class="zd-rmed-dose"><b>' + esc((x.amount ? unitText(x.amount, x.unit) : 'dávka neuvedená') + ' · ' + x.perDay + '× denne') + '</b>' +
+      '<span>' + esc([x.when, dur].filter(Boolean).join(' · ')) + '</span></div>' +
+      '<div class="zd-course-times">' + x.times.map((t) => '<span>' + shortTime(t) + '</span>').join('') + '</div>' +
+      (x.text ? '<div class="zd-rmed-src"><span class="ms">format_quote</span>' + esc(x.text) + '</div>' : '') +
+      (x.purpose ? '<div class="hint"><span class="ms">info</span>' + esc(x.purpose) + '</div>' : '') +
+      math +
+      (x.missing && x.missing.length && x.on ? '<div class="hint warn"><span class="ms">warning</span>V správe chýba ' + esc(x.missing.join(' a ')) + ' – doplň podľa lekára alebo príbalového letáku.</div>' : '') +
+      (x.drug ? '<details class="zd-rmed-pil" data-pil="' + i + '"><summary>Na čo sa liek používa (príbalový leták)</summary><div class="muted">Načítavam…</div></details>' : '') +
+      '<button type="button" class="btn text small" data-edit="' + i + '"><span class="ms">edit</span>Upraviť dávkovanie</button>' +
+      '</div>'
+    );
+  }
+
+  function feverCard(m) {
+    const w = Number(m.weight) || Number(S.report.res.memberWeight) || 0;
+    if (!w) {
+      return '<div class="zd-dose none"><b>Lieky na teplotu</b><div class="hint">Zadaj váhu dieťaťa (ikona ceruzky navrchu pri mene) – vypočítam dávku paracetamolu a ibuprofénu.</div></div>';
+    }
+    const row = (medicine, conc, label) => {
+      const r = FEVER.calculateDose({ weightKg: w, medicine, formulation: 'suspension', concentrationMgPerMl: conc });
+      const d = FEVER.describe(r);
+      return '<div class="zd-fever-row"><b>' + esc(label) + ': ' + esc(d.dose) + '</b><div class="hint">' + esc([d.detail, d.frequency, d.maxDoses].filter(Boolean).join(' · ')) + '</div></div>';
+    };
+    return (
+      '<div class="zd-dose"><div class="muted">Lieky na teplotu pre ' + fmt(w, 2) + ' kg (sirup) – podľa bezpecnadavka.sk</div>' +
+      row('paracetamol', 24, 'Paracetamol 24 mg/ml (Panadol, Paralen)') +
+      row('ibuprofen', 20, 'Ibuprofén 20 mg/ml (Nurofen)') +
+      '<div class="hint"><span class="ms">info</span>Ten istý liek najskôr o 6 h; pri teplote nad 39 °C môžeš o 4 h dať ten druhý (podľa pokynov MUDr. Moravčíkovej).</div>' +
+      '<button type="button" class="btn small tonal" id="feverCalc"><span class="ms">calculate</span>Kalkulačka (čípky, tablety)</button></div>'
+    );
+  }
+
+  function renderReport(m, head) {
+    const R = S.report;
+    const res = R.res;
+    $('title').textContent = 'Správa od lekára';
+    const sec = (icon, title) => '<div class="section-title zd-sec"><span class="ms">' + icon + '</span>' + title + '</div>';
+    const ul = (items) => '<ul class="zd-rlist">' + items.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>';
+    const chosen = R.meds.filter((x) => x.on).length;
+    $('view').innerHTML =
+      head +
+      '<div class="card zd-rhead"><div class="card-title">' + esc(m.name) + (res.date ? ' · ' + dmy(res.date) + (res.time ? ' ' + esc(res.time) : '') : '') + '</div>' +
+      '<div class="card-sub">' + esc([res.doctor, res.place].filter(Boolean).join(' · ') || 'Lekárska správa') + '</div>' +
+      (res.reason ? '<div class="zd-rreason">' + esc(res.reason) + '</div>' : '') + '</div>' +
+      (res.partial ? '<div class="hint warn"><span class="ms">warning</span>AI správu nerozobrala celú – lieky a dávkovanie sú prečítané z textu, vysvetlenia chýbajú.</div>' : '') +
+      (res.diagnoses.length
+        ? sec('stethoscope', 'Diagnóza') +
+          res.diagnoses.map((d) => '<div class="card zd-rdiag"><span class="zd-code">' + esc(d.code) + '</span><div>' + esc(d.name || 'Kód podľa MKN-10') + '</div></div>').join('')
+        : '') +
+      (res.summary ? sec('info', 'Čo to znamená') + '<div class="card zd-rtext">' + esc(res.summary) + '</div>' : '') +
+      (res.findings.length ? sec('monitor_heart', 'Nálezy pri vyšetrení') + ul(res.findings) : '') +
+      sec('medication', 'Lieky a dávkovanie') +
+      (R.meds.length ? R.meds.map(reportMedCard).join('') : '<div class="empty compact"><span class="ms">medication</span><div>V správe sa nenašli lieky. Skontroluj prepis nižšie.</div></div>') +
+      (R.passed ? '<div class="hint"><span class="ms">event</span>Správa je z ' + dmy(res.date) + ' – dávkovanie začne dnes a počet dní je skrátený o ' + plural(R.passed, 'deň', 'dni', 'dní') + '.</div>' : '') +
+      (res.fever ? sec('thermometer', 'Pri teplote') + feverCard(m) : '') +
+      (res.instructions.length || res.followUp ? sec('checklist', 'Pokyny') + ul([...res.instructions, ...(res.followUp ? ['Kontrola: ' + res.followUp] : [])]) : '') +
+      (res.abbreviations.length
+        ? '<details class="zd-rdetails"><summary><span class="ms">menu_book</span>Skratky v správe (' + res.abbreviations.length + ')</summary><dl class="zd-abbr">' +
+          res.abbreviations.map((a) => '<dt>' + esc(a.abbr) + '</dt><dd>' + esc(a.meaning) + '</dd>').join('') + '</dl></details>'
+        : '') +
+      '<details class="zd-rdetails"><summary><span class="ms">notes</span>Prepis správy</summary><pre class="zd-rtextraw">' + esc(res.text) + '</pre>' +
+      '<button type="button" class="btn small tonal" id="fixText"><span class="ms">edit</span>Opraviť text a rozobrať znova</button></details>' +
+      '<label class="zd-rcheck"><input type="checkbox" id="saveEvent"' + (R.saveEvent ? ' checked' : '') + '> Zapísať návštevu do kalendára (diagnóza a lieky v poznámke)</label>' +
+      '<div class="grid-note">Rozbor robí AI a môže sa pomýliť – dávky vždy skontroluj podľa správy, lekára alebo príbalového letáku.</div>';
+
+    const view = $('view');
+    view.querySelectorAll('[data-on]').forEach((b) => (b.onchange = () => {
+      R.meds[Number(b.dataset.on)].on = b.checked;
+      render();
+    }));
+    view.querySelectorAll('[data-edit]').forEach((b) => (b.onclick = () => reportMedForm(m, Number(b.dataset.edit))));
+    view.querySelectorAll('[data-pil]').forEach((el) => {
+      el.addEventListener('toggle', () => {
+        if (!el.open || el.dataset.loaded) return;
+        el.dataset.loaded = '1';
+        drugInfo(R.meds[Number(el.dataset.pil)].drug).then(
+          (txt) => (el.querySelector('div').textContent = txt || 'Popis nie je k dispozícii.'),
+          () => (el.querySelector('div').textContent = 'Popis sa nepodarilo načítať.')
+        );
+      });
+    });
+    const fc = $('feverCalc');
+    if (fc) fc.onclick = () => go({ name: 'member', memberId: m.id, tab: 'dose' });
+    $('fixText').onclick = () => reportTextForm(m, res.text);
+    $('saveEvent').onchange = (e) => (R.saveEvent = e.target.checked);
+    fab(
+      R.saved ? '' : '<button type="button" class="btn" id="startAll"><span class="ms">notifications_active</span>' +
+        (chosen ? 'Spustiť ' + plural(chosen, 'dávkovanie', 'dávkovania', 'dávkovaní') : 'Uložiť') + '</button>',
+      (el) => {
+        const b = el.querySelector('#startAll');
+        if (b) b.onclick = () => saveReport(m);
+      }
+    );
+  }
+
+  /** Úprava jedného lieku zo správy: názov, dávka, koľkokrát denne a časy, počet dní, poznámka. */
+  function reportMedForm(m, i) {
+    const x = S.report.meds[i];
+    let times = [...x.times];
+    openModal(
+      '<h2>' + esc(x.drug || x.name) + '</h2>' + (x.text ? '<div class="subtitle">V správe: „' + esc(x.text) + '“</div>' : '') + '<form id="f">' +
+        '<div class="field"><label>Názov lieku</label><input name="name" maxlength="80" required value="' + esc(x.courseName) + '"></div>' +
+        '<div class="field"><label>Dávka</label><div class="row"><input name="amount" inputmode="decimal" placeholder="napr. 2" value="' + esc(x.amount ? fmt(x.amount, 2) : '') + '">' +
+        '<select name="unit">' + UNITS.map(([u, label]) => '<option value="' + u + '"' + (x.unit === u ? ' selected' : '') + '>' + label + '</option>').join('') + '</select></div></div>' +
+        '<div class="field"><label>Koľkokrát denne</label><div class="chips zd-seg" id="countChips">' + [1, 2, 3, 4, 5, 6].map((n) => '<button type="button" class="chip" data-count="' + n + '">' + n + '×</button>').join('') + '</div></div>' +
+        '<div class="zd-times" id="times"></div>' +
+        '<div class="field"><label>Počet dní (prázdne = ' + esc(x.until || 'do odvolania') + ')</label><input name="days" inputmode="numeric" value="' + esc(x.courseDays ? String(x.courseDays) : '') + '"></div>' +
+        '<div class="field"><label>Poznámka</label><input name="notes" maxlength="200" value="' + esc(x.notes || '') + '" placeholder="napr. po jedle"></div>' +
+        '<div class="actions"><button type="button" class="btn text" id="cancel">Zrušiť</button><button class="btn">Hotovo</button></div></form>',
+      (root) => {
+        root.querySelector('#cancel').onclick = closeModal;
+        const show = () => {
+          root.querySelectorAll('[data-count]').forEach((b) => b.classList.toggle('active', Number(b.dataset.count) === times.length));
+          root.querySelector('#times').innerHTML = times.map((t, j) => '<label><span>' + (j + 1) + '. dávka</span><input type="time" data-time="' + j + '" value="' + t + '" required></label>').join('');
+          root.querySelectorAll('[data-time]').forEach((inp) => (inp.onchange = () => inp.value && (times[Number(inp.dataset.time)] = inp.value)));
+        };
+        root.querySelectorAll('[data-count]').forEach((b) => (b.onclick = () => {
+          times = [...REPORT_TIMES[Number(b.dataset.count)]];
+          show();
+        }));
+        show();
+        root.querySelector('#f').onsubmit = (e) => {
+          e.preventDefault();
+          const f = e.target;
+          const amount = Number(f.amount.value.trim().replace(',', '.'));
+          const days = f.days.value.trim();
+          if (days && !(Number(days) >= 1)) return toast('Počet dní zadaj ako číslo (alebo nechaj prázdne).', true);
+          if (new Set(times).size !== times.length) return toast('Dve dávky nemôžu byť v rovnakom čase.', true);
+          Object.assign(x, {
+            courseName: f.name.value.trim().replace(/\s+/g, ' ') || x.courseName,
+            amount: amount > 0 ? amount : null,
+            unit: f.unit.value,
+            times: [...times].sort(),
+            perDay: times.length,
+            courseDays: days ? Number(days) : null,
+            notes: f.notes.value.trim(),
+            on: true,
+          });
+          x.missing = [!x.amount && 'dávka'].filter(Boolean);
+          x.math = null; // mg sa po úprave už neprepočítavajú
+          closeModal();
+          render();
+        };
+      },
+      { focus: false }
+    );
+  }
+
+  /** Poznámka k návšteve v kalendári: lekár, diagnóza, zhrnutie, lieky, kontrola (najviac 1000 znakov). */
+  function reportNotes(R) {
+    const res = R.res;
+    const meds = R.meds.map((x) =>
+      '• ' + (x.drug || x.name) + ': ' + [x.amount ? unitText(x.amount, x.unit) : '', x.perDay + '× denne', x.when, x.courseDays ? plural(x.days || x.courseDays, 'deň', 'dni', 'dní') : x.until].filter(Boolean).join(', ')
+    );
+    return [
+      [res.doctor, res.place].filter(Boolean).join(' · '),
+      res.reason ? 'Dôvod: ' + res.reason : '',
+      res.diagnoses.map((d) => 'Diagnóza: ' + d.code + ' – ' + d.name).join('\n'),
+      res.summary,
+      meds.length ? 'Lieky:\n' + meds.join('\n') : '',
+      res.followUp ? 'Kontrola: ' + res.followUp : '',
+    ].filter(Boolean).join('\n').slice(0, 1000);
+  }
+
+  async function saveReport(m) {
+    const R = S.report;
+    const chosen = R.meds.filter((x) => x.on);
+    const failed = [];
+    let started = 0;
+    $('busy').classList.remove('hidden');
+    try {
+      for (const x of chosen) {
+        try {
+          await apiQuiet('zdravko/saveCourse', m.id, {
+            medicineName: x.courseName,
+            substanceId: x.substanceId,
+            dosage: x.amount ? String(x.amount) + ' ' + x.unit : '',
+            times: x.times,
+            startDate: R.start,
+            days: x.courseDays,
+            notes: [x.courseDays ? '' : x.until, x.route === 'inhalácia' ? 'inhalácia' : '', x.notes].filter(Boolean).join(' · ').slice(0, 200),
+          });
+          started++;
+          x.on = false;
+        } catch (err) {
+          failed.push((x.drug || x.name) + ': ' + err.message);
+        }
+      }
+      if (R.saveEvent && !R.eventSaved) {
+        const at = R.res.date ? new Date(R.res.date + 'T' + (R.res.time || '09:00')) : new Date();
+        try {
+          await apiQuiet('zdravko/saveEvent', m.id, {
+            eventType: 'doctor_visit',
+            subtype: /pohotov|APS/i.test(R.res.place) ? 'Pohotovosť (ambulantná pohotovostná služba)' : m.isChild ? 'Pediatrička / pediater' : 'Praktický lekár',
+            eventAt: (Number.isNaN(at.getTime()) ? new Date() : at).toISOString(),
+            notes: reportNotes(R),
+            reminders: [],
+          });
+          R.eventSaved = true;
+        } catch (err) {
+          failed.push('Kalendár: ' + err.message);
+        }
+      }
+      await load(true);
+    } finally {
+      $('busy').classList.add('hidden');
+    }
+    if (failed.length) {
+      render();
+      return showError(new Error(failed.join('\n')));
+    }
+    R.saved = true;
+    S.report = null;
+    go({ name: 'member', memberId: m.id, tab: 'meds' }, true);
+    toast(started ? plural(started, 'dávkovanie spustené', 'dávkovania spustené', 'dávkovaní spustených') + ' – pripomenieme každú dávku' : 'Uložené');
   }
 
   // Stav dávok (teraz / vynechané / ďalšia o …) sa na karte Dávkovanie obnovuje sám.

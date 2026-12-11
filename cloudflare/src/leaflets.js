@@ -637,12 +637,12 @@ export async function identifyLeafletProduct(c, image) {
 }
 
 /** Koľko neurónov Workers AI sme dnes (UTC) minuli. */
-async function neuronsToday(c) {
+export async function neuronsToday(c) {
   const b = await readConfig(c, BUDGET_KEY);
   return b && b.day === utcDay() ? b.neurons : 0;
 }
 
-async function addNeurons(c, neurons) {
+export async function addNeurons(c, neurons) {
   const day = utcDay();
   await c.db
     .prepare(

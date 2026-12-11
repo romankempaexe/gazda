@@ -72,6 +72,10 @@ const UNIT_WORDS = {
   kvp: ['kvapka', 'kvapky', 'kvapiek'],
   kps: ['kapsula', 'kapsuly', 'kapsúl'],
   'čípok': ['čípok', 'čípky', 'čípkov'],
+  vdych: ['vdych', 'vdychy', 'vdychov'],
+  vstrek: ['vstrek', 'vstreky', 'vstrekov'],
+  vrecko: ['vrecko', 'vrecká', 'vrecák'],
+  odmerka: ['odmerka', 'odmerky', 'odmeriek'],
 };
 
 /** „5 ml“, „1 tableta“, „10 kvapiek“, „0,5 tablety“ – dávka zrozumiteľne. */

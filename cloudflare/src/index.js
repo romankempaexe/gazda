@@ -29,7 +29,7 @@ import * as zdravko from './zdravko/api.js';
 import * as zdravkoCourses from './zdravko/courses.js';
 import { importFirebase as zdravkoImport } from './zdravko/import.js';
 import { sendZdravkoReminders } from './zdravko/notifications.js';
-import { analyzeReport as zdravkoAnalyzeReport } from './zdravko/report.js';
+import * as zdravkoReport from './zdravko/report.js';
 import * as quickstash from './quickstash/api.js';
 import * as quickstashLock from './quickstash/lock.js';
 import * as financie from './financie/api.js';
@@ -120,7 +120,9 @@ const METHODS = {
   'zdravko/stopCourse': zdravkoCourses.stopCourse,
   'zdravko/deleteCourse': zdravkoCourses.deleteCourse,
   'zdravko/importFirebase': zdravkoImport,
-  'zdravko/analyzeReport': zdravkoAnalyzeReport,
+  'zdravko/analyzeReport': zdravkoReport.analyzeReport,
+  'zdravko/getReportImage': zdravkoReport.getReportImage,
+  'zdravko/deleteReport': zdravkoReport.deleteReport,
   // QuickStash
   'quickstash/getData': quickstash.getData,
   'quickstash/getRev': quickstash.getRev,

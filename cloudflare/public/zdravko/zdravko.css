@@ -1218,3 +1218,126 @@ p.zd-rules {
   width: 20px;
   height: 20px;
 }
+.zd-rhist {
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.zd-rhist .card-sub .ms {
+  font-size: 14px;
+  vertical-align: -2px;
+  margin-right: 4px;
+}
+.zd-ractions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0 4px;
+}
+
+/* ---- PDF / tlač správy ---- */
+#zdPrint {
+  display: none;
+}
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm 12mm;
+  }
+  body.printing > *:not(#zdPrint) {
+    display: none !important;
+  }
+  body.printing {
+    background: #fff !important;
+    padding: 0 !important;
+  }
+  body.printing #zdPrint {
+    display: block;
+    color: #111;
+    font: 11pt/1.45 Inter, Arial, sans-serif;
+  }
+  #zdPrint .pr-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    border-bottom: 2px solid #1d72b8;
+    padding-bottom: 6pt;
+    margin-bottom: 10pt;
+  }
+  #zdPrint h1 {
+    font-size: 17pt;
+    margin: 0;
+  }
+  #zdPrint .pr-sub,
+  #zdPrint .pr-brand,
+  #zdPrint small {
+    color: #555;
+  }
+  #zdPrint .pr-brand {
+    font-size: 9pt;
+    white-space: nowrap;
+  }
+  #zdPrint h2 {
+    font-size: 12.5pt;
+    color: #1d72b8;
+    margin: 14pt 0 5pt;
+    break-after: avoid;
+  }
+  #zdPrint table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  #zdPrint th,
+  #zdPrint td {
+    text-align: left;
+    vertical-align: top;
+    padding: 4pt 6pt;
+    border-bottom: 1px solid #ddd;
+  }
+  #zdPrint .pr-info th,
+  #zdPrint .pr-abbr th {
+    width: 25%;
+    color: #444;
+  }
+  #zdPrint .pr-meds thead th {
+    background: #eef5fb;
+    font-size: 9.5pt;
+  }
+  #zdPrint .pr-meds td {
+    font-size: 10pt;
+  }
+  #zdPrint tr {
+    break-inside: avoid;
+  }
+  #zdPrint ul {
+    margin: 0;
+    padding-left: 16pt;
+  }
+  #zdPrint p {
+    margin: 0;
+  }
+  #zdPrint pre {
+    white-space: pre-wrap;
+    font: 9.5pt/1.4 inherit;
+    font-family: inherit;
+    background: #f5f5f5;
+    padding: 8pt;
+    border-radius: 4pt;
+  }
+  #zdPrint .pr-break {
+    break-before: page;
+  }
+  #zdPrint img {
+    max-width: 100%;
+    max-height: 240mm;
+    display: block;
+    margin: 0 auto;
+  }
+  #zdPrint .pr-foot {
+    margin-top: 14pt;
+    font-size: 8.5pt;
+    color: #666;
+  }
+}

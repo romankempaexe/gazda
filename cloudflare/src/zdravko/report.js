@@ -8,9 +8,9 @@
 //
 // Výsledok sa nikam neukladá – appka ho ukáže na kontrolu a z vybraných liekov spustí dávkovania.
 
-import { AppError } from '../domain.js';
+import { AppError, nowIso } from '../domain.js';
 import { PRODUCTS_MODEL, addNeurons, neuronsToday } from '../leaflets.js';
-import { findMember } from './api.js';
+import { findMember, findRow, toReport } from './api.js';
 
 export const REPORT_MODEL = PRODUCTS_MODEL;
 const DAILY_LIMIT = 9900; // bezplatný denný limit Workers AI (10 000 neurónov), spoločný s letákmi
@@ -450,16 +450,22 @@ async function runAi(c, input, maxTokens) {
 }
 
 /**
- * Rozbor lekárskej správy pre člena rodiny.
- * input = { image: data URL fotky } alebo { text: prepis (napr. opravený) }.
- * Vráti { text: prepis, …normalizeReport }.
+ * Rozbor lekárskej správy pre člena rodiny – výsledok sa uloží do histórie správ.
+ * input = { image: data URL fotky } alebo { text: prepis (napr. opravený), reportId?: správa z histórie,
+ * ktorá sa rozoberie znova – fotka ostane, výsledok sa prepíše }.
  */
 export async function analyzeReport(c, memberId, input) {
   const m = await findMember(c, memberId);
   input = input && typeof input === 'object' ? input : {};
+  let old = null;
+  if (input.reportId) {
+    old = await findRow(c, 'zdravko_reports', input.reportId, 'Správa');
+    if (old.member_id !== m.id) throw new AppError('Správa patrí inému členovi rodiny.', 403);
+  }
   let text = String(input.text ?? '').trim().slice(0, MAX_TEXT);
+  let image = '';
   if (!text) {
-    const image = String(input.image ?? '');
+    image = String(input.image ?? '');
     if (!image) throw new AppError('Odfoť správu od lekára alebo vlož jej text.');
     if (image.length > MAX_IMAGE || !IMAGE_RE.test(image)) throw new AppError('Fotku sa nepodarilo spracovať – skús ju odfotiť znova.');
     const answer = await runAi(c, { messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: image } }, { type: 'text', text: OCR_PROMPT }] }] }, 1500);
@@ -475,5 +481,28 @@ export async function analyzeReport(c, memberId, input) {
   } catch (err) {
     if (!(err instanceof AppError)) throw err;
   }
-  return { text, ...normalizeReport(data, text, Number(m.weight) || 0, c.today), partial: !data, memberWeight: m.weight || null };
+  const result = { text, ...normalizeReport(data, text, Number(m.weight) || 0, c.today), partial: !data, memberWeight: m.weight || null };
+  const now = nowIso();
+  const id = old ? old.id : crypto.randomUUID();
+  if (old) {
+    await c.db.prepare('UPDATE zdravko_reports SET report_date = ?, data = ?, updated_at = ? WHERE id = ?').bind(result.date, JSON.stringify(result), now, id).run();
+  } else {
+    await c.db
+      .prepare('INSERT INTO zdravko_reports (id, household_id, member_id, report_date, data, image, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, m.household_id, m.id, result.date, JSON.stringify(result), image, c.email, now, now)
+      .run();
+  }
+  return toReport(await c.db.prepare("SELECT id, member_id, report_date, data, image <> '' AS has_image, created_by, created_at FROM zdravko_reports WHERE id = ?").bind(id).first());
+}
+
+/** Fotka správy z histórie (data URL, alebo '' keď bola zadaná textom). */
+export async function getReportImage(c, reportId) {
+  const row = await findRow(c, 'zdravko_reports', reportId, 'Správa');
+  return row.image;
+}
+
+export async function deleteReport(c, reportId) {
+  const row = await findRow(c, 'zdravko_reports', reportId, 'Správa');
+  await c.db.prepare('DELETE FROM zdravko_reports WHERE id = ?').bind(row.id).run();
+  return { ok: true };
 }

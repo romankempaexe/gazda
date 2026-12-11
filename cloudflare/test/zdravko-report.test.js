@@ -126,10 +126,24 @@ test('API: fotka správy → prepis → rozbor; prístup len pre rodinu', async 
   assert.equal(r.medicines[3].math.mgPerKgDay, 37.5);
   assert.equal(r.partial, false);
 
-  // opravený text – bez fotky, len rozbor
+  // história: správa je uložená aj s fotkou
+  assert.ok(r.id);
+  assert.equal(r.memberId, kid.id);
+  assert.equal(r.hasImage, true);
+  let data = await t.call(u.cookie, 'zdravko/getData', hid);
+  assert.deepEqual(data.reports.map((x) => [x.id, x.date, x.diagnoses[0].code]), [[r.id, '2026-12-11', 'J06.9']]);
+  assert.equal(data.reports[0].image, undefined, 'fotky sa s údajmi neposielajú');
+  assert.equal(await t.call(u.cookie, 'zdravko/getReportImage', r.id), image);
+
+  // opravený text tej istej správy – bez fotky, len rozbor; prepíše ju (fotka ostane)
   calls = [];
-  await t.call(u.cookie, 'zdravko/analyzeReport', kid.id, { text: REPORT });
+  const again = await t.call(u.cookie, 'zdravko/analyzeReport', kid.id, { text: REPORT + '\nPoznámka', reportId: r.id });
   assert.equal(calls.length, 1);
+  assert.equal(again.id, r.id);
+  assert.equal(again.hasImage, true);
+  data = await t.call(u.cookie, 'zdravko/getData', hid);
+  assert.equal(data.reports.length, 1);
+  assert.match(data.reports[0].text, /Poznámka$/);
 
   // z výsledku sa dá spustiť dávkovanie s novými jednotkami
   const course = await t.call(u.cookie, 'zdravko/saveCourse', kid.id, { medicineName: 'ATROVENT N 20 µg', dosage: '1 vdych', times: ['08:00', '14:00', '20:00'], startDate: '2026-12-11', days: 5 });
@@ -139,6 +153,10 @@ test('API: fotka správy → prepis → rozbor; prístup len pre rodinu', async 
   await assert.rejects(t.call(u.cookie, 'zdravko/analyzeReport', kid.id, { image: 'data:text/html;base64,AAAA' }), /Fotku sa nepodarilo/);
   const cudzi = await t.user('cudzi@example.com');
   await assert.rejects(t.call(cudzi.cookie, 'zdravko/analyzeReport', kid.id, { image }), /nemáš prístup/);
+  await assert.rejects(t.call(cudzi.cookie, 'zdravko/getReportImage', r.id), /nemáš prístup/);
+  await assert.rejects(t.call(cudzi.cookie, 'zdravko/deleteReport', r.id), /nemáš prístup/);
+  await t.call(u.cookie, 'zdravko/deleteReport', r.id);
+  assert.equal((await t.call(u.cookie, 'zdravko/getData', hid)).reports.length, 0);
 });
 
 test('API: zlyhanie rozboru – lieky aj tak z prepisu', async () => {

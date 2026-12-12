@@ -5,7 +5,7 @@
 // Stratégia: najprv sieť (aby sa nové verzie prejavili hneď), pri výpadku pamäť.
 // Volania /api/* sa neukladajú nikdy.
 
-const CACHE = 'family-grid-v23';
+const CACHE = 'family-grid-v24';
 const APPS = ['family', 'gazda', 'nakupy', 'zdravko', 'skladko', 'quickstash', 'financie', 'kontakty'];
 const SHELL = [
   '/',
@@ -110,7 +110,8 @@ self.addEventListener('push', (event) => {
 
 // Ťuknutie na notifikáciu: prepni otvorený Family Grid na správnu podaplikáciu, inak ho otvor.
 self.addEventListener('notificationclick', (event) => {
-  event.notification.close();
+  // časovač lieku zo Zdravka ostáva v lište, kým ho človek nezotrie
+  if (!String(event.notification.tag).startsWith('zdravko:medtimer-')) event.notification.close();
   const url = new URL((event.notification.data && event.notification.data.url) || '/', self.location.origin).href;
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (list) => {

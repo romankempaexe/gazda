@@ -64,6 +64,70 @@
   flex: 1;
 }
 
+/* Trvalý pruh pod hlavičkou: časovač posledného lieku z choroby */
+.zd-timers {
+  position: sticky;
+  top: 64px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px max(12px, calc((100% - 760px) / 2 + 12px));
+  background: var(--glass);
+  backdrop-filter: saturate(180%) blur(16px);
+  -webkit-backdrop-filter: saturate(180%) blur(16px);
+  border-bottom: 1px solid var(--border);
+}
+.zd-timer {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 4px 4px 0;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  border-left: 5px solid var(--primary);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+.zd-timer.wait { border-left-color: #f59e0b; }
+.zd-timer.ok { border-left-color: #16a34a; }
+.zd-timer-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 4px 6px 10px;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.zd-timer-main > .ms { color: var(--primary-strong); }
+.zd-timer.wait .zd-timer-main > .ms { color: #ea8a00; }
+.zd-timer.ok .zd-timer-main > .ms { color: #16a34a; }
+.zd-timer-body { flex: 1; min-width: 0; }
+.zd-timer-title {
+  font-weight: 700;
+  font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.zd-timer-title small { font-weight: 600; color: var(--muted); }
+.zd-timer-sub { font-size: 13px; color: var(--muted); }
+.zd-timer.ok .zd-timer-sub { color: #15803d; font-weight: 600; }
+.zd-timer-clock {
+  font-size: 20px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+.zd-timer.wait .zd-timer-clock { color: #b45309; }
+.zd-timer.ok .zd-timer-clock { color: #15803d; }
+
 /* Navrchu záznamov: posledný liek a pod ním posledná teplota */
 .zd-last {
   display: flex;

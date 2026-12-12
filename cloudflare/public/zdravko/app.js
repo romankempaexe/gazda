@@ -589,7 +589,6 @@
       $('view').innerHTML = '<div class="center muted">Načítavam…</div>';
       return;
     }
-    renderTimers();
     if (S.view.name === 'member') {
       const m = member(S.view.memberId);
       if (!m) {
@@ -1067,91 +1066,32 @@
     $('view').querySelectorAll('[data-quick]').forEach((b) => (b.onclick = () => recordForm(m)));
   }
 
-  // ---- Časovač posledného lieku z choroby (trvalý pruh pod hlavičkou + upozornenie v telefóne) ----
+  // ---- Časovač posledného lieku z choroby (v karte „Posledný liek“ + upozornenie v telefóne) ----
 
-  const timerOffKey = () => 'zdravko.timerOff.' + S.hh;
   const clock = (ms) => {
     const s = Math.max(0, Math.floor(ms / 1000));
     return (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + pad(Math.floor(s / 60) % 60) + ':' + pad(s % 60);
   };
 
-  /** Posledný liek z choroby každého člena (za 2 dni), ktorý človek nezavrel; pri ibuprofene/paracetamole s odpočtom 6 h. */
-  function activeTimers() {
-    if (!S.data || !S.hh) return [];
-    const off = FG.readJson(timerOffKey()) || [];
-    return S.data.members
-      .map((m) => {
-        const r = recordsOf(m.id).filter(isSickMed).sort((a, b) => b.recordedAt.localeCompare(a.recordedAt))[0];
-        if (!r || off.includes(r.id) || Date.now() - Date.parse(r.recordedAt) >= RECENT_MS) return null;
-        const anti = r.substanceId === 'ibuprofen' || r.substanceId === 'paracetamol';
-        return { m, r, since: Date.parse(r.recordedAt), until: anti ? Date.parse(r.recordedAt) + SAME_MS : 0 };
-      })
-      .filter(Boolean);
+  /** Posledný liek z choroby člena (za 2 dni); pri ibuprofene/paracetamole s odpočtom 6 h. */
+  function sickTimer(m) {
+    const r = recordsOf(m.id).filter(isSickMed).sort((a, b) => b.recordedAt.localeCompare(a.recordedAt))[0];
+    if (!r || Date.now() - Date.parse(r.recordedAt) >= RECENT_MS) return null;
+    const anti = r.substanceId === 'ibuprofen' || r.substanceId === 'paracetamol';
+    return { m, r, since: Date.parse(r.recordedAt), until: anti ? Date.parse(r.recordedAt) + SAME_MS : 0 };
   }
 
-  function timerHtml(t) {
-    const now = Date.now();
-    const counting = t.until > now;
-    const done = t.until && !counting;
-    const given = esc(dayLabel(ymd(new Date(t.since)))).toLowerCase() + ' o ' + hm(t.r.recordedAt);
-    return (
-      '<div class="zd-timer' + (done ? ' ok' : counting ? ' wait' : '') + '">' +
-      '<button type="button" class="zd-timer-main" data-timer-member="' + esc(t.m.id) + '">' +
-      '<span class="ms">' + (done ? 'check_circle' : counting ? 'timer' : 'medication') + '</span>' +
-      '<div class="zd-timer-body"><div class="zd-timer-title">' + esc(t.m.name) + ' · ' + esc(t.r.medicineName) + (t.r.dosage ? ' <small>' + esc(t.r.dosage) + '</small>' : '') + '</div>' +
-      '<div class="zd-timer-sub">' +
-      (counting
-        ? 'Podaný ' + given + ' · znova o ' + hm(new Date(t.until).toISOString())
-        : done
-          ? 'Už sa smie podať znova · podaný ' + given
-          : 'Podaný ' + given) +
-      '</div></div>' +
-      '<div class="zd-timer-clock" data-since="' + t.since + '" data-until="' + (counting ? t.until : 0) + '">' + (counting ? clock(t.until - now) : '+' + clock(now - t.since)) + '</div>' +
-      '</button>' +
-      '<button type="button" class="icon-btn small" data-timer-off="' + esc(t.r.id) + '" data-timer-of="' + esc(t.m.id) + '" title="Zavrieť"><span class="ms">close</span></button></div>'
-    );
-  }
-
-  function timersBox() {
-    let el = $('medTimers');
-    if (!el) {
-      el = document.createElement('div');
-      el.id = 'medTimers';
-      el.className = 'zd-timers';
-      document.querySelector('.appbar').after(el);
-    }
-    return el;
-  }
-
-  function renderTimers() {
-    const list = activeTimers();
-    const el = timersBox();
-    el.innerHTML = list.map(timerHtml).join('');
-    el.classList.toggle('hidden', !list.length);
-    el.querySelectorAll('[data-timer-member]').forEach((b) => (b.onclick = () => go({ name: 'member', memberId: b.dataset.timerMember, tab: 'sick' })));
-    el.querySelectorAll('[data-timer-off]').forEach((b) => {
-      b.onclick = () => {
-        const off = [...(FG.readJson(timerOffKey()) || []), b.dataset.timerOff].slice(-30);
-        FG.writeStore(timerOffKey(), JSON.stringify(off));
-        closeTimerNotification(b.dataset.timerOf);
-        renderTimers();
-      };
-    });
-  }
-
-  // odpočet každú sekundu; keď uplynie 6 h, pruh aj upozornenie v telefóne sa prepnú na „už sa smie“
+  // odpočet v karte každú sekundu; keď uplynie 6 h, karta aj upozornenie v telefóne sa prepnú na „už sa smie“
   setInterval(() => {
-    const el = $('medTimers');
-    if (!el || el.classList.contains('hidden')) return;
-    let ended = [];
-    el.querySelectorAll('.zd-timer-clock').forEach((c) => {
+    let ended = null;
+    document.querySelectorAll('.zd-last [data-until]').forEach((c) => {
       const until = Number(c.dataset.until);
-      if (until && until <= Date.now()) ended.push(c);
+      if (until && until <= Date.now()) ended = c.dataset.member;
       else c.textContent = until ? clock(until - Date.now()) : '+' + clock(Date.now() - Number(c.dataset.since));
     });
-    if (ended.length) {
-      ended.forEach((c) => timerNotification(c.closest('.zd-timer').querySelector('[data-timer-member]').dataset.timerMember, false));
-      renderTimers();
+    if (ended) {
+      timerNotification(ended, false);
+      if (!modalOpen()) render();
     }
   }, 1000);
 
@@ -1167,7 +1107,8 @@
 
   /** Trvalé upozornenie v telefóne (zostane, kým ho človek nezavrie): kedy bol liek podaný a kedy sa smie znova. */
   async function timerNotification(memberId, fresh) {
-    const t = activeTimers().find((x) => x.m.id === memberId);
+    const mm = S.data && member(memberId);
+    const t = mm && sickTimer(mm);
     const reg = await notificationReg();
     if (!t || !reg) return;
     const counting = t.until > Date.now();
@@ -1193,12 +1134,6 @@
     }
   }
 
-  async function closeTimerNotification(memberId) {
-    const reg = await notificationReg();
-    if (!reg) return;
-    (await reg.getNotifications({ tag: timerTag(memberId) }).catch(() => [])).forEach((n) => n.close());
-  }
-
   /**
    * Vždy navrchu: posledný podaný liek a posledná nameraná teplota (bez ohľadu na zvolené obdobie),
    * kedy to bolo a pri ibuprofene/paracetamole kedy sa smie podať znova.
@@ -1213,12 +1148,16 @@
       esc(dayLabel(ymd(new Date(r.recordedAt)))) + ' ' + hm(r.recordedAt) + ' · <span data-ago="' + esc(r.recordedAt) + '">' + esc(ago(r.recordedAt)) + '</span>' +
       (r.pending ? ' · <span class="zd-pending-inline">čaká na odoslanie</span>' : '');
     let next = '';
-    if (med && (med.substanceId === 'ibuprofen' || med.substanceId === 'paracetamol')) {
-      const ok = Date.parse(med.recordedAt) + SAME_MS;
+    const t = med && sickTimer(m);
+    if (t) {
+      const now = Date.now();
+      const counting = t.until > now;
       next =
-        ok <= Date.now()
-          ? '<div class="zd-last-next ok"><span class="ms">check_circle</span>Už sa smie podať znova</div>'
-          : '<div class="zd-last-next"><span class="ms">timer</span>Znova najskôr ' + esc(dayLabel(ymd(new Date(ok)))).toLowerCase() + ' o ' + hm(new Date(ok).toISOString()) + '</div>';
+        '<div class="zd-last-next' + (t.until && !counting ? ' ok' : counting ? '' : ' since') + '">' +
+        '<span class="ms">' + (t.until && !counting ? 'check_circle' : 'timer') + '</span>' +
+        '<span class="zd-last-clock" data-member="' + esc(m.id) + '" data-since="' + t.since + '" data-until="' + (counting ? t.until : 0) + '">' +
+        (counting ? clock(t.until - now) : '+' + clock(now - t.since)) + '</span>' +
+        '<span>' + (counting ? 'znova o ' + hm(new Date(t.until).toISOString()) : t.until ? 'už sa smie podať znova' : 'od podania') + '</span></div>';
     }
     return (
       '<div class="zd-last">' +

@@ -2036,7 +2036,7 @@
       '<div class="zd-course-times">' + c.times.map((t) => '<span>' + shortTime(t) + '</span>').join('') +
       (on && (supp || c.notifyTo) ? '<span class="zd-notify' + (c.notifyTo ? ' me' : '') + '"><span class="ms">' + (c.notifyTo ? 'person' : 'groups') + '</span>' + esc(notifyLabel(c)) + '</span>' : '') +
       '</div></div>' +
-      '<button type="button" class="icon-btn" data-course=""' + esc(c.id) + '" title="Možnosti"><span class="ms">more_vert</span></button></div>' +
+      '<button type="button" class="icon-btn" data-course="' + esc(c.id) + '" title="Možnosti"><span class="ms">more_vert</span></button></div>' +
       progress + status + slots +
       (on && started
         ? '<button type="button" class="btn ' + (st.due ? '' : 'tonal ') + 'small zd-give" data-give-course="' + esc(c.id) + '"><span class="ms">check</span>' + (supp ? 'Zapísať užitie' : 'Zapísať podanú dávku') + '</button>'
@@ -2104,7 +2104,7 @@
               const who = r.targets.map((e) => (e === FG.state.email ? 'tebe' : e.split('@')[0])).join(', ');
               let msg;
               if (!r.withPush.length) {
-                msg = 'Pripomienka ide ' + who + ', ale ' + (r.targets.length > 1 ? 'nikto z nich nemá' : 'nemá') +
+                msg = 'Pripomienka ide ' + who + ', ale ' + (r.targets.length > 1 ? 'nikto z nich nemá' : r.targets[0] === FG.state.email ? 'nemáš' : 'nemá') +
                   ' zapnuté upozornenia na žiadnom zariadení. Zapni ich zvončekom hore (na každom telefóne zvlášť).';
               } else if (!r.sent) {
                 msg = 'Push služba správu neprijala. Vypni a znova zapni upozornenia zvončekom hore a skús to znova.';

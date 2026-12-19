@@ -278,6 +278,14 @@ Google účet) a zmeny od druhého sa ukážu samé (`zdravko/getRev`).
   ostatní nedostanú ani oznámenie o novom doplnku). Pripomienka 🌿 „Doplnok – …“ s časťou dňa a jedlom, nezapísaná
   sa pripomenie znova najviac 2-krát. Užité doplnky sa v Chorobe neukazujú. „Len mne“ sa dá nastaviť aj pri lieku.
   Stĺpce `kind`, `meal`, `notify_to` (migrácia 0026).
+  **Doplnky z obalov** (`public/zdravko/supplements-db.js`, načíta sa až pri hľadaní doplnku): výživové doplnky
+  z e-shopu MojaLekáreň.sk – názov, značka, skupina, forma, odporúčané dávkovanie z obalu, zložky v dávke, zvláštne
+  upozornenia, odkaz na stránku (a príbalový leták, ak ho výrobok má). Z textu dávkovania skript odhadne časť dňa,
+  jedlo, koľkokrát denne a dávku; čo obal neuvádza, doplní odporúčanie podľa zložky. **Aktualizácia:**
+  ```bash
+  # stiahne podkategórie a stránky doplnkov (pomaly, ≈ 1 h; opakované spustenie pokračuje), potom zostaví súbor
+  python3 scripts/mojalekaren_doplnky.py --cache /tmp/ml > public/zdravko/supplements-db.js
+  ```
 - **Kalkulačka:** lieky na teplotu podľa tabuliek MUDr. Moravčíkovej
   ([drmoravcikova.sk/teplota-u-dietata](https://www.drmoravcikova.sk/teplota-u-dietata/), `public/zdravko/fever.js`):
   paracetamol – Panadol Baby sirup, Paralen čípky 100 mg a tablety 125/500 mg podľa váhy; ibuprofen –

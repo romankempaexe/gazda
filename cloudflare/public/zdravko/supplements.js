@@ -1,0 +1,258 @@
+// Databáza doplnkov výživy pre Zdravko – ručne zostavená (doplnky výživy ŠÚKL neregistruje, takže v databáze
+// liekov nie sú a úradné príbalové letáky k nim neexistujú – údaje sú z obalov a od výrobcov / lekární).
+//
+// ingredients: zložky so všeobecným odporúčaním, kedy a ako ich užívať (keys = slová v názve, podľa ktorých
+//   sa zložka spozná aj pri vlastnom názve doplnku).
+// products: konkrétne doplnky so známym dávkovaním z obalu (dose = text z obalu, src = odkiaľ).
+// slots: ráno / na obed / večer / pred spaním (predvolené časy, dajú sa upraviť).
+// meal: empty = nalačno, before = pred jedlom, with = s jedlom, after = po jedle, any = nezáleží.
+window.ZDRAVKO_SUPPS = {
+  source: 'Zdravko – doplnky výživy (obaly výrobkov, lekárne), december 2026',
+  slots: [
+    ['morning', 'Ráno', '08:00', 'wb_twilight'],
+    ['noon', 'Na obed', '12:30', 'light_mode'],
+    ['evening', 'Večer', '19:00', 'wb_sunny'],
+    ['bed', 'Pred spaním', '21:30', 'bedtime'],
+  ],
+  meals: [
+    ['empty', 'Nalačno', 'no_meals'],
+    ['before', 'Pred jedlom', 'schedule'],
+    ['with', 'S jedlom', 'restaurant'],
+    ['after', 'Po jedle', 'restaurant_menu'],
+    ['any', 'Nezáleží', 'check'],
+  ],
+  ingredients: {
+    vitd: {
+      name: 'Vitamín D3',
+      keys: ['vitamin d', 'vit. d', 'vit d', 'd3', 'cholekalciferol', 'devit', 'vigantol', 'detrical', 'vitamin d3'],
+      slots: ['morning'], meal: 'with', unit: 'kvp',
+      tip: 'Raz denne, najlepšie s jedlom, v ktorom je tuk (raňajky alebo obed) – vitamín D je rozpustný v tukoch a lepšie sa vstrebe. Dojčatá zvyčajne 400 IU (10 µg) denne.',
+    },
+    vitk2: {
+      name: 'Vitamín K2',
+      keys: ['k2', 'menachinon', 'mk-7', 'mk7'],
+      slots: ['morning'], meal: 'with', unit: 'kps',
+      tip: 'S jedlom, v ktorom je tuk, často spolu s vitamínom D3. Pri liekoch na riedenie krvi (warfarín) len po dohode s lekárom.',
+    },
+    omega3: {
+      name: 'Omega-3 (rybí olej)',
+      keys: ['omega', 'rybi olej', 'tran', 'epa', 'dha', 'krill'],
+      slots: ['noon'], meal: 'with', unit: 'ml',
+      tip: 'S jedlom (najlepšie s väčším jedlom dňa) – lepšie sa vstrebe a menej sa po ňom grgá. Olej po otvorení v chladničke.',
+    },
+    multi: {
+      name: 'Multivitamín',
+      keys: ['multivit', 'multi vit', 'centrum', 'supradyn', 'vibovit', 'martankovia', 'marťankovia', 'pharmaton', 'revital'],
+      slots: ['morning'], meal: 'with', unit: 'tbl',
+      tip: 'Ráno s raňajkami – s jedlom sa lepšie vstrebe a nedráždi žalúdok. Pri užívaní ďalších vitamínov skontroluj, či spolu neprekročíš dennú dávku (najmä vitamín A a D).',
+    },
+    bcomplex: {
+      name: 'B-komplex',
+      keys: ['b-komplex', 'b komplex', 'b-complex', 'biotin', 'riboflavin'],
+      slots: ['morning'], meal: 'with', unit: 'tbl',
+      tip: 'Ráno s raňajkami – B vitamíny podporujú energiu a večer môžu rušiť spánok. Moč môže byť sýtožltý (vitamín B2), je to neškodné.',
+    },
+    b12: {
+      name: 'Vitamín B12',
+      keys: ['b12', 'kobalamin', 'kyanokobalamin', 'metylkobalamin'],
+      slots: ['morning'], meal: 'any', unit: 'tbl',
+      tip: 'Ráno, s jedlom aj bez. Podjazykové tablety nechaj rozpustiť pod jazykom.',
+    },
+    folic: {
+      name: 'Kyselina listová (folát)',
+      keys: ['listov', 'folat', 'folic', 'methylfolat', 'b9'],
+      slots: ['morning'], meal: 'any', unit: 'tbl',
+      tip: 'Raz denne, každý deň v rovnakom čase (najľahšie ráno); s jedlom aj bez.',
+    },
+    vitc: {
+      name: 'Vitamín C',
+      keys: ['vitamin c', 'vit. c', 'vit c', 'askorb', 'celaskon', 'ascorbic'],
+      slots: ['morning'], meal: 'with', unit: 'tbl',
+      tip: 'Ráno alebo na obed; s jedlom, ak dráždi žalúdok. Vyššie dávky je lepšie rozdeliť na 2 časti dňa (telo naraz vstrebe len časť).',
+    },
+    iron: {
+      name: 'Železo',
+      keys: ['zelez', 'ferrum', 'ferro', 'iron', 'feroglobin', 'floradix', 'ferr'],
+      slots: ['morning'], meal: 'empty', unit: 'tbl',
+      tip: 'Nalačno – hodinu pred jedlom alebo 2 h po jedle, zapiť vodou alebo džúsom (vitamín C pomáha vstrebávaniu). Nie s mliekom, kávou ani čajom a 2 h odstup od vápnika, horčíka a zinku. Ak dráždi žalúdok, s malým jedlom. Stolica môže stmavnúť.',
+    },
+    calcium: {
+      name: 'Vápnik',
+      keys: ['vapnik', 'calcium', 'kalcium', 'calcium'],
+      slots: ['evening'], meal: 'with', unit: 'tbl',
+      tip: 'S jedlom (uhličitan vápenatý sa bez jedla zle vstrebe), najviac asi 500 mg naraz – väčšiu dávku rozdeľ. 2 h odstup od železa a 4 h od liekov na štítnu žľazu.',
+    },
+    magnesium: {
+      name: 'Horčík (magnézium)',
+      keys: ['horcik', 'magnez', 'magnesium', 'magne'],
+      slots: ['evening'], meal: 'after', unit: 'tbl',
+      tip: 'Večer, po jedle alebo s jedlom (nalačno môže spôsobiť hnačku); pomáha uvoľniť svaly a spánku. 2 h odstup od železa a od niektorých antibiotík.',
+    },
+    zinc: {
+      name: 'Zinok',
+      keys: ['zinok', 'zinc', 'zink', 'zinkorot'],
+      slots: ['noon'], meal: 'before', unit: 'tbl',
+      tip: 'Hodinu pred jedlom alebo 2 h po jedle; ak je z neho nevoľno, s jedlom. 2 h odstup od železa a vápnika. Dlhodobo len v odporúčanej dávke.',
+    },
+    selenium: {
+      name: 'Selén',
+      keys: ['selen'],
+      slots: ['morning'], meal: 'with', unit: 'tbl',
+      tip: 'S jedlom, raz denne. Neprekračuj dávku – pri dlhodobom nadbytku škodí.',
+    },
+    iodine: {
+      name: 'Jód',
+      keys: ['jod', 'iod', 'jodid'],
+      slots: ['morning'], meal: 'with', unit: 'tbl',
+      tip: 'Ráno s jedlom. Pri ochorení štítnej žľazy len po dohode s lekárom.',
+    },
+    probiotic: {
+      name: 'Probiotiká',
+      keys: ['probio', 'biopron', 'linex', 'biogaia', 'lactobac', 'bifido', 'enterol', 'saccharomyces', 'protectis', 'probiofix', 'ladybiom', 'iprobio', 'reuteri', 'lgg', 'bb-12'],
+      slots: ['morning'], meal: 'before', unit: 'kps',
+      tip: 'Každý deň v rovnakom čase – podľa obalu pred jedlom alebo s jedlom; zapiť vlažnou (nie horúcou) vodou. Pri antibiotikách s odstupom 2 – 3 h, najlepšie v strede medzi dávkami antibiotika, a pokračovať aspoň týždeň po ich dobratí.',
+    },
+    postbiotic: {
+      name: 'Postbiotiká',
+      keys: ['postbio', 'butyrat', 'butyrát', 're-biom', 'rebiom'],
+      slots: ['morning'], meal: 'any', unit: 'kps',
+      tip: 'Postbiotiká neobsahujú živé baktérie, takže odstup od antibiotík netreba. Užívaj každý deň v rovnakom čase, najľahšie ráno; presne podľa obalu.',
+    },
+    betaglucan: {
+      name: 'Beta-glukán (hliva)',
+      keys: ['imunoglukan', 'imunoglukán', 'glukan', 'hliva', 'hlíva', 'pleuran', 'betaglukan', 'beta-glukan'],
+      slots: ['morning'], meal: 'empty', unit: 'ml',
+      tip: 'Ráno nalačno alebo medzi jedlami, raz denne, dlhodobo (aspoň 2 – 3 mesiace).',
+    },
+    melatonin: {
+      name: 'Melatonín',
+      keys: ['melatonin'],
+      slots: ['bed'], meal: 'any', unit: 'tbl',
+      tip: 'Asi 30 – 60 minút pred spaním, každý deň v rovnakom čase. Nie s alkoholom a po užití už nešoféruj. Deťom len po dohode s lekárom.',
+    },
+    collagen: {
+      name: 'Kolagén',
+      keys: ['kolagen', 'collagen'],
+      slots: ['morning'], meal: 'empty', unit: 'g',
+      tip: 'Ráno nalačno alebo kedykoľvek počas dňa, najlepšie s vitamínom C; prášok rozmiešaj v studenom alebo vlažnom nápoji.',
+    },
+    coq10: {
+      name: 'Koenzým Q10',
+      keys: ['q10', 'koenzym', 'coenzym', 'ubichinon', 'ubiquinol'],
+      slots: ['morning'], meal: 'with', unit: 'kps',
+      tip: 'S jedlom, v ktorom je tuk, ráno alebo na obed (večer môže rušiť spánok).',
+    },
+    curcumin: {
+      name: 'Kurkumín',
+      keys: ['kurkum', 'curcum'],
+      slots: ['noon'], meal: 'with', unit: 'kps',
+      tip: 'S jedlom, v ktorom je tuk. Pri žlčových kameňoch a liekoch na riedenie krvi len po dohode s lekárom.',
+    },
+    ashwagandha: {
+      name: 'Ašvaganda',
+      keys: ['ashwagand', 'asvagand', 'ašvagand', 'withania'],
+      slots: ['evening'], meal: 'with', unit: 'kps',
+      tip: 'S jedlom, najčastejšie večer. Nie v tehotenstve; pri ochorení štítnej žľazy a liekoch na spanie len po dohode s lekárom.',
+    },
+    echinacea: {
+      name: 'Echinacea',
+      keys: ['echinac', 'echinaf'],
+      slots: ['morning', 'evening'], meal: 'with', unit: 'tbl',
+      tip: 'Krátkodobo pri prvých príznakoch prechladnutia, s jedlom. Nie pri alergii na astrovité rastliny.',
+    },
+    fiber: {
+      name: 'Vláknina (psyllium)',
+      keys: ['psyllium', 'vlaknin', 'babka', 'inulin'],
+      slots: ['morning'], meal: 'before', unit: 'g',
+      tip: 'Zapiť veľkým pohárom vody (a cez deň piť dosť). 2 h odstup od liekov a iných doplnkov – môže znížiť ich vstrebávanie.',
+    },
+    lutein: {
+      name: 'Luteín (oči)',
+      keys: ['lutein', 'zeaxant'],
+      slots: ['noon'], meal: 'with', unit: 'kps',
+      tip: 'S jedlom, v ktorom je tuk.',
+    },
+    glucosamine: {
+      name: 'Glukozamín / chondroitín (kĺby)',
+      keys: ['glukozamin', 'glucosamin', 'chondroitin', 'msm'],
+      slots: ['noon'], meal: 'with', unit: 'tbl',
+      tip: 'S jedlom, dlhodobo (účinok sa ukáže po týždňoch).',
+    },
+    cranberry: {
+      name: 'Brusnica (močové cesty)',
+      keys: ['brusnic', 'cranberr', 'urinal', 'manoz', 'd-manoz'],
+      slots: ['evening'], meal: 'any', unit: 'tbl',
+      tip: 'Kedykoľvek, najlepšie večer pred spaním (cez noc ostane v močovom mechúri dlhšie). Cez deň dosť piť.',
+    },
+    energy: {
+      name: 'Ženšen / guarana / kofeín',
+      keys: ['zensen', 'ženšen', 'ginseng', 'guaran', 'kofein', 'rhodiol'],
+      slots: ['morning'], meal: 'with', unit: 'kps',
+      tip: 'Ráno, najneskôr na obed – večer môže rušiť spánok.',
+    },
+  },
+  // Ktoré zložky sa nemajú užívať naraz (odstup v hodinách) – upozornenie vo formulári.
+  apart: [
+    ['iron', 'calcium', 2],
+    ['iron', 'magnesium', 2],
+    ['iron', 'zinc', 2],
+    ['zinc', 'calcium', 2],
+    ['fiber', '*', 2],
+  ],
+  products: [
+    {
+      name: 'DeVit Forte 1500 IU kvapky',
+      aka: ['devit forte', 'devit'],
+      ing: ['vitd'],
+      amount: '1', unit: 'kvp', perDay: 1, slots: ['morning'], meal: 'with',
+      age: 'od 3 rokov',
+      dose: '1 kvapka (= 1 stlačenie pumpičky = 1500 IU) denne pre deti od 3 rokov po dohode s pediatrom; dospelí 1 – 2 kvapky denne. Priamo do úst alebo do nápoja či jedla; pumpičku stlač až na doraz. Pre deti do 3 rokov iný DeVit (nižšia sila).',
+      src: 'https://adc.sk/exit/etabletka/2424846?p=5',
+    },
+    {
+      name: 'Probio-Fix INUM',
+      aka: ['probio-fix', 'probio fix', 'probiofix', 'postbio fix', 'postbiofix', 'postbio-fix'],
+      ing: ['probiotic'],
+      amount: '1', unit: 'kps', perDay: 1, slots: ['morning'], meal: 'before',
+      age: 'od 3 rokov',
+      dose: '1 kapsula denne, zapiť dostatkom vody; obsah kapsuly sa dá vmiešať do studeného alebo izbovo teplého hustého jedla (jogurt). Nie pre deti do 3 rokov.',
+      src: 'https://adc.sk/exit/etabletka/2424848?p=2',
+    },
+    {
+      name: 'Biopron 9 Premium',
+      aka: ['biopron 9', 'biopron9', 'biopron premium'],
+      ing: ['probiotic'],
+      amount: '1', unit: 'kps', perDay: 1, slots: ['morning'], meal: 'with',
+      age: 'od 3 rokov',
+      dose: '1 tobolka 1 – 2× denne počas jedla. Pri antibiotikách od začiatku liečby, v strede intervalu medzi dávkami antibiotika.',
+      src: 'https://www.drmax.cz/zeptejte-se-lekarnika/dvkovn-biopronu',
+    },
+    {
+      name: 'BioGaia Protectis kvapky',
+      aka: ['biogaia', 'protectis', 'biogaia protectis baby'],
+      ing: ['probiotic'],
+      amount: '5', unit: 'kvp', perDay: 1, slots: ['morning'], meal: 'any',
+      age: 'od narodenia',
+      dose: '5 kvapiek 1× denne – na lyžičku alebo do mlieka či jedla (nie do horúceho), nie z fľaštičky priamo do úst. Pri teplote nad 25 °C skladovať v chladničke.',
+      src: 'https://www.drmax.cz/zeptejte-se-lekarnika/probiotika-biogaia-protectis',
+    },
+    {
+      name: 'Imunoglukán P4H sirup',
+      aka: ['imunoglukan', 'imunoglukán', 'imunoglukan sirup'],
+      ing: ['betaglucan'],
+      perKg: 0.2, unit: 'ml', perDay: 1, slots: ['morning'], meal: 'empty',
+      age: 'od 3 rokov',
+      dose: '1 ml na 5 kg hmotnosti 1× denne, ráno nalačno alebo medzi jedlami, dlhodobo aspoň 2 – 3 mesiace (pri chorobe krátkodobo dvojnásobok). Môže sa zapiť malým množstvom tekutiny.',
+      src: 'https://www.drmax.cz/zeptejte-se-lekarnika/davkovani-sirupu-imunoglukan-p4h-pro-podporu-imunity-u-deti-ve-skolce',
+    },
+    {
+      name: "Möller's Omega-3 rybí olej",
+      aka: ['mollers', "möller's", 'moller', 'möller'],
+      ing: ['omega3'],
+      unit: 'ml', perDay: 1, slots: ['noon'], meal: 'with',
+      age: 'Môj prvý rybí olej od 1 roka, ostatné od 3 rokov',
+      dose: 'Dávku (ml) podľa obalu a veku. Po otvorení skladovať pri 2 – 8 °C a spotrebovať do 3 mesiacov.',
+      src: 'https://www.lekarna.cz/mollers-omega-3-muj-prvni-rybi-olej-250-ml/',
+    },
+  ],
+};

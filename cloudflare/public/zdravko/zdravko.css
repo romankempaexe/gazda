@@ -1359,3 +1359,137 @@ p.zd-rules {
   border-radius: 12px;
   border: 1px solid var(--border);
 }
+
+/* Doplnky výživy – zelené, aby sa nepomýlili s liekmi (fialové) */
+.zd-course.supp { border-left-color: #059669; }
+.zd-course.supp.is-due { border-left-color: #dc2626; }
+.zd-course.supp.done { border-left-color: var(--border); }
+.zd-course.supp .zd-course-dose,
+.zd-course.supp .zd-course-next:not(.due) .ms { color: #047857; }
+.zd-course.supp .zd-progress i { background: #059669; }
+.zd-drug-icon.supp { background: #d1fae5; color: #047857; }
+.zd-chip.course.supp { background: #d1fae5; color: #047857; }
+.zd-chip.course.supp.bad { background: rgba(220, 38, 38, 0.12); color: #b91c1c; }
+.zd-med-picked.supp { background: #d1fae5; }
+.zd-med-picked.supp > .ms { color: #047857; }
+.btn.supp { background: #059669; color: #fff; }
+.btn.supp:hover { background: #047857; }
+.zd-supp-ico { color: #059669; vertical-align: -4px; margin-right: 6px; }
+#partSupp .zd-part-head > .ms,
+.zd-supp-form .zd-part-head > .ms { color: #059669; }
+.zd-notify {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 1px 8px 1px 5px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.zd-notify .ms { font-size: 14px; }
+.zd-notify.me { background: #d1fae5; color: #047857; }
+.zd-course:not(.supp) .zd-notify.me { background: #f1e9fe; color: #6d28d9; }
+.zd-supp-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 22px 4px 10px;
+  font-weight: 700;
+  color: #047857;
+}
+.zd-supp-title span:not(.ms) {
+  font-size: 12px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #d1fae5;
+}
+.zd-supp-empty {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1.5px dashed #6ee7b7;
+  background: rgba(16, 185, 129, 0.06);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.zd-supp-empty > .ms { color: #059669; font-size: 26px; }
+.zd-supp-empty div { display: grid; gap: 2px; }
+.zd-supp-empty span { font-size: 13px; color: var(--muted); }
+.zd-supp-advice {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  margin: 4px 0 12px;
+  border-radius: 14px;
+  background: rgba(16, 185, 129, 0.08);
+  border: 1px solid rgba(5, 150, 105, 0.25);
+  font-size: 14px;
+}
+.zd-supp-advice.muted { display: flex; gap: 8px; color: var(--muted); background: var(--surface-2); border-color: transparent; }
+.zd-supp-advice-head { display: flex; align-items: center; gap: 6px; color: #047857; }
+.zd-supp-advice-head .btn { margin-left: auto; }
+.zd-supp-when { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-weight: 600; }
+.zd-supp-when .ms, .zd-supp-label .ms { font-size: 18px; color: #059669; }
+.zd-supp-label { display: flex; gap: 6px; }
+.zd-supp-tip { color: var(--text); line-height: 1.4; }
+.zd-supp-src { font-size: 13px; color: var(--primary); display: inline-flex; align-items: center; gap: 2px; }
+.zd-supp-src .ms { font-size: 15px; }
+.zd-supp-foot { font-size: 12px; color: var(--muted); }
+.zd-supp-slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 8px;
+  margin: 4px 0 10px;
+}
+.zd-supp-slot {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+}
+.zd-supp-slot button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+}
+.zd-supp-slot .ms { color: var(--muted); font-size: 20px; }
+.zd-supp-slot.on { border-color: #059669; background: rgba(16, 185, 129, 0.08); }
+.zd-supp-slot.on .ms { color: #059669; }
+.zd-supp-slot input { width: 100%; }
+.zd-part-sub { font-size: 13px; font-weight: 600; color: var(--muted); margin: 4px 0 6px; }
+.zd-supp-form .zd-seg .chip.active { background: #059669; border-color: #059669; color: #fff; }
+.zd-course-sum.supp .ms { color: #059669; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .zd-drug-icon.supp,
+  :root:not([data-theme='light']) .zd-chip.course.supp,
+  :root:not([data-theme='light']) .zd-med-picked.supp,
+  :root:not([data-theme='light']) .zd-notify.me,
+  :root:not([data-theme='light']) .zd-supp-title span:not(.ms) { background: #123d2f; color: #6ee7b7; }
+  :root:not([data-theme='light']) .zd-supp-title,
+  :root:not([data-theme='light']) .zd-supp-advice-head { color: #6ee7b7; }
+}
+:root[data-theme='dark'] .zd-drug-icon.supp,
+:root[data-theme='dark'] .zd-chip.course.supp,
+:root[data-theme='dark'] .zd-med-picked.supp,
+:root[data-theme='dark'] .zd-notify.me,
+:root[data-theme='dark'] .zd-supp-title span:not(.ms) { background: #123d2f; color: #6ee7b7; }
+:root[data-theme='dark'] .zd-supp-title,
+:root[data-theme='dark'] .zd-supp-advice-head { color: #6ee7b7; }
+.zd-supp-form .chip .ms,
+#notify .chip .ms { font-size: 18px; margin-right: 4px; vertical-align: -4px; }
+.zd-supp-form #notifyHint { margin-top: 6px; }

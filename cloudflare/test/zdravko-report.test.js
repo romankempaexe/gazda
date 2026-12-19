@@ -146,7 +146,7 @@ test('API: fotka správy → prepis → rozbor; prístup len pre rodinu', async 
   assert.match(data.reports[0].text, /Poznámka$/);
 
   // z výsledku sa dá spustiť dávkovanie s novými jednotkami
-  const course = await t.call(u.cookie, 'zdravko/saveCourse', kid.id, { medicineName: 'ATROVENT N 20 µg', dosage: '1 vdych', times: ['08:00', '14:00', '20:00'], startDate: '2026-12-11', days: 5 });
+  const course = await t.call(u.cookie, 'zdravko/saveCourse', kid.id, { medicineName: 'ATROVENT N 20 µg', dosage: '1 vdych', times: ['08:00', '14:00', '20:00'], startDate: new Date().toISOString().slice(0, 10), days: 5 });
   assert.equal(course.dosage, '1 vdych');
 
   await assert.rejects(t.call(u.cookie, 'zdravko/analyzeReport', kid.id, {}), /Odfoť správu/);

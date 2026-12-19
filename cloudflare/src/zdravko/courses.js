@@ -13,6 +13,32 @@ const LATE_MS = 6 * 3600000; // zmeškané o viac ako 6 h (výpadok) sa už nepr
 const GIVEN_MS = 3600000; // dávka zapísaná najviac hodinu pred časom – pripomienka netreba
 export const FOLLOWUP_MS = 30 * 60000; // nezapísaná dávka sa pripomína znova každú pol hodinu…
 export const FOLLOWUP_MAX = 6; // …najviac 6-krát (a nie po čase ďalšej dávky)
+export const SUPPLEMENT_FOLLOWUP_MAX = 2; // doplnok výživy netreba naháňať tak ako liek – len 2-krát
+
+/** Vzťah k jedlu (doplnky výživy aj lieky): ako ho užiť. */
+export const MEALS = {
+  empty: 'nalačno',
+  before: 'pred jedlom',
+  with: 's jedlom',
+  after: 'po jedle',
+  any: 'nezáleží na jedle',
+};
+
+const isSupplement = (course) => course.kind === 'supplement';
+const followupMax = (course) => (isSupplement(course) ? SUPPLEMENT_FOLLOWUP_MAX : FOLLOWUP_MAX);
+
+/** Názov časti dňa podľa času dávky (ráno / doobeda / na obed / poobede / večer / pred spaním / v noci). */
+export function dayPart(hm) {
+  const [h, m] = hm.split(':').map(Number);
+  const t = h * 60 + m;
+  if (t >= 300 && t < 600) return 'ráno';
+  if (t >= 600 && t < 690) return 'doobeda';
+  if (t >= 690 && t < 840) return 'na obed';
+  if (t >= 840 && t < 1050) return 'poobede';
+  if (t >= 1050 && t < 1260) return 'večer';
+  if (t >= 1260 && t < 1410) return 'pred spaním';
+  return 'v noci';
+}
 
 // ---- Čas v Bratislave ---------------------------------------------------------------------------
 
@@ -98,6 +124,7 @@ const shortDate = (ymd) => Number(ymd.slice(8, 10)) + '. ' + Number(ymd.slice(5,
  * dávky (1 – 6), 0 = pripomienka v čase dávky.
  */
 export function doseMessage(course, doseIso, followup = 0) {
+  if (isSupplement(course)) return supplementMessage(course, doseIso, followup);
   const doseMs = Date.parse(doseIso);
   const times = [...JSON.parse(course.times || '[]')].sort();
   const at = localTime(doseIso);
@@ -127,6 +154,37 @@ export function doseMessage(course, doseIso, followup = 0) {
   };
 }
 
+/**
+ * Upozornenie na doplnok výživy – iné (zelené 🌿) ako pri lieku, aby sa nedalo pomýliť: čo, koľko,
+ * kedy (ráno / večer …) a ako (nalačno, s jedlom …), rozpis a poznámka.
+ */
+function supplementMessage(course, doseIso, followup) {
+  const doseMs = Date.parse(doseIso);
+  const times = [...JSON.parse(course.times || '[]')].sort();
+  const at = localTime(doseIso);
+  const next = nextDoseMs(course, doseMs);
+  const amount = course.dosage ? doseText(course.dosage) : '';
+  const meal = MEALS[course.meal] || '';
+  const lines = [
+    followup ? '⏰ Doplnok z ' + at + ' ešte nie je zapísaný ako užitý.' : '',
+    'Užiť: ' + (amount ? amount + ' – ' : '') + course.medicine_name,
+    'Kedy: ' + dayPart(at) + ' ' + at + (meal ? ' · ' + meal : ''),
+    times.length > 1 ? 'Rozpis: ' + times.length + '× denne – ' + times.map((t) => dayPart(t) + ' ' + timesText([t])).join(', ') : '',
+    next && times.length > 1 ? 'Ďalšia dávka: ' + (todayYmd(new Date(next)) === todayYmd(new Date(doseMs)) ? '' : 'zajtra ') + timesText([localTime(new Date(next).toISOString())]) : '',
+    !next ? 'Toto je posledná dávka' : '',
+    course.notes ? 'Poznámka: ' + course.notes : '',
+  ].filter(Boolean);
+  return {
+    title: (followup ? '⏰ Ešte neužité (' + followup + '/' + SUPPLEMENT_FOLLOWUP_MAX + ') – ' : '🌿 Doplnok – ') + course.member_name + ': ' + course.medicine_name + (amount ? ' · ' + amount : ''),
+    body: lines.join('\n'),
+    tag: 'course-' + course.id,
+    app: 'zdravko',
+    url: '/zdravko/',
+    urgency: 'high',
+    ttl: LATE_MS / 1000,
+  };
+}
+
 // ---- Uloženie ------------------------------------------------------------------------------------
 
 function courseFields(data) {
@@ -148,7 +206,9 @@ function courseFields(data) {
     endDate = addDaysYmd(startDate, days - 1);
   }
   const notes = String(data.notes ?? '').trim().slice(0, 200);
-  return { medicine_name: name, substance_id: substanceId, dosage, times: JSON.stringify(times), start_date: startDate, end_date: endDate, notes };
+  const kind = data.kind === 'supplement' ? 'supplement' : 'drug';
+  const meal = Object.hasOwn(MEALS, data.meal) ? data.meal : '';
+  return { medicine_name: name, substance_id: kind === 'drug' ? substanceId : '', dosage, times: JSON.stringify(times), start_date: startDate, end_date: endDate, notes, kind, meal };
 }
 
 /**
@@ -164,11 +224,13 @@ export async function saveCourse(c, memberId, data) {
     if (old.member_id !== m.id) throw new AppError('Dávkovanie patrí inému členovi rodiny.', 403);
   }
   const f = courseFields(data);
+  // upozornenie len mne (kto dávkovanie ukladá) alebo celej rodine; doplnky výživy predvolene len mne
+  const onlyMe = data.notify === 'me' || (data.notify === undefined && f.kind === 'supplement');
   const next = nextDoseMs(f, Date.now());
   if (!next) throw new AppError('Dávkovanie by už skončilo – skontroluj začiatok a počet dní.');
   const now = nowIso();
   const id = old ? old.id : crypto.randomUUID();
-  const row = { ...f, next_at: new Date(next).toISOString(), stopped_at: '', followup_at: '', followup_dose: '', followup_count: 0 };
+  const row = { ...f, notify_to: onlyMe ? c.email : '', next_at: new Date(next).toISOString(), stopped_at: '', followup_at: '', followup_dose: '', followup_count: 0 };
   if (old) {
     const cols = Object.keys(row);
     await c.db
@@ -184,8 +246,9 @@ export async function saveCourse(c, memberId, data) {
       .run();
     const who = await displayName(c);
     const times = JSON.parse(f.times);
-    await notifyOthers(c, m.household_id, {
-      title: '💊 Nové dávkovanie pre ' + m.name,
+    // doplnok len pre mňa ostatných v rodine nezaujíma
+    if (!onlyMe) await notifyOthers(c, m.household_id, {
+      title: (f.kind === 'supplement' ? '🌿 Nový doplnok výživy pre ' : '💊 Nové dávkovanie pre ') + m.name,
       body:
         f.medicine_name + (f.dosage ? ' ' + f.dosage : '') + ' · ' + times.length + '× denne (' + timesText(times) + ')' +
         (f.end_date ? ' · ' + (daysBetween(f.start_date, f.end_date) + 1) + ' dní' : '') + ' (zapísal(a) ' + who + ')',
@@ -223,6 +286,12 @@ const recipientsOf = async (db, householdId) =>
       .all()
   ).results;
 
+/** Komu pripomenúť dávku: len tomu, kto si to nastavil („len mne“), inak celej rodine. */
+export const courseRecipients = async (db, course) =>
+  course.notify_to
+    ? (await db.prepare('SELECT ? AS email FROM push_subscriptions WHERE email = ? LIMIT 1').bind(course.notify_to, course.notify_to).all()).results
+    : recipientsOf(db, course.household_id);
+
 /** Zapísal už niekto dávku z času doseMs (najviac hodinu vopred alebo kedykoľvek neskôr)? */
 const doseGiven = (db, courseId, doseMs) =>
   db
@@ -257,14 +326,14 @@ export async function sendCourseReminders(db, now = new Date()) {
     const count = course.followup_count + 1;
     // ďalšia o pol hodiny – kým nie je 6 opakovaní a kým nepríde čas ďalšej dávky
     const again = Date.parse(course.followup_at) + FOLLOWUP_MS;
-    if (count < FOLLOWUP_MAX && (!course.next_at || again < Date.parse(course.next_at))) {
+    if (count < followupMax(course) && (!course.next_at || again < Date.parse(course.next_at))) {
       await db
         .prepare("UPDATE zdravko_courses SET followup_at = ?, followup_count = ? WHERE id = ? AND followup_at = '' AND followup_dose = ?")
         .bind(new Date(again).toISOString(), count, course.id, course.followup_dose)
         .run();
     }
     const message = doseMessage(course, course.followup_dose, count);
-    for (const r of await recipientsOf(db, course.household_id)) sent += await sendToUser(db, r.email, message);
+    for (const r of await courseRecipients(db, course)) sent += await sendToUser(db, r.email, message);
   }
 
   // 2) dávky, ktorých čas nastal
@@ -294,7 +363,7 @@ export async function sendCourseReminders(db, now = new Date()) {
         .run();
     }
     const message = doseMessage(course, course.next_at);
-    for (const r of await recipientsOf(db, course.household_id)) sent += await sendToUser(db, r.email, message);
+    for (const r of await courseRecipients(db, course)) sent += await sendToUser(db, r.email, message);
   }
   return sent;
 }

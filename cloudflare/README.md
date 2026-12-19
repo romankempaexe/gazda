@@ -267,6 +267,17 @@ Google účet) a zmeny od druhého sa ukážu samé (`zdravko/getRev`).
   (časy v Bratislave aj cez zmenu času; nepríde, ak dávku niekto zapísal najviac hodinu vopred;
   kým ju nikto nezapíše ako podanú, príde znova každú pol hodinu, najviac 6-krát a nie po čase ďalšej dávky – ⏰ (1/6), `followup_at`, `followup_count`, migrácie 0020 a 0021);
   tabuľka `zdravko_courses` (migrácia 0019), `src/zdravko/courses.js`.
+- **Doplnky výživy** (karta **Dávky**, zelené – lieky sú fialové): tlačidlo **Doplnok** – doplnok z databázy
+  (`public/zdravko/supplements.js`, ručne zostavená: doplnky ŠÚKL neregistruje a úradné letáky k nim nie sú) alebo vlastný
+  názov; **odporúčanie** kedy a ako ho užiť – pri známom výrobku dávka z obalu so zdrojom (DeVit Forte, Probio-Fix INUM,
+  Biopron 9 Premium, BioGaia Protectis, Imunoglukán P4H podľa váhy, Möller's), inak podľa zložky v názve (vitamín D,
+  horčík, železo, zinok, probiotiká, postbiotiká, melatonín … – ≈ 30 zložiek), upozornenie na vek z obalu a na zložky,
+  ktoré sa nemajú užívať naraz (železo s vápnikom / horčíkom / zinkom, probiotiká s antibiotikom). Formulár: časti dňa
+  (ráno / na obed / večer / pred spaním, s časom), ako (nalačno / pred jedlom / s jedlom / po jedle), ako dlho (predvolene
+  do odvolania) a **komu upozornenie** – doplnok predvolene **len mne** (`notify_to` = e-mail toho, kto ho uložil;
+  ostatní nedostanú ani oznámenie o novom doplnku). Pripomienka 🌿 „Doplnok – …“ s časťou dňa a jedlom, nezapísaná
+  sa pripomenie znova najviac 2-krát. Užité doplnky sa v Chorobe neukazujú. „Len mne“ sa dá nastaviť aj pri lieku.
+  Stĺpce `kind`, `meal`, `notify_to` (migrácia 0026).
 - **Kalkulačka:** lieky na teplotu podľa tabuliek MUDr. Moravčíkovej
   ([drmoravcikova.sk/teplota-u-dietata](https://www.drmoravcikova.sk/teplota-u-dietata/), `public/zdravko/fever.js`):
   paracetamol – Panadol Baby sirup, Paralen čípky 100 mg a tablety 125/500 mg podľa váhy; ibuprofen –

@@ -4,7 +4,7 @@ import { setup } from './helpers.js';
 import { dartToUtc, dartToYmd, mapZdravko } from '../src/zdravko/import.js';
 import { sendZdravkoReminders } from '../src/zdravko/notifications.js';
 import { localTime, recordMessage } from '../src/zdravko/api.js';
-import { doseMessage, doseText, nextDoseMs, zonedMs } from '../src/zdravko/courses.js';
+import { courseRecipients, dayPart, doseMessage, doseText, nextDoseMs, zonedMs } from '../src/zdravko/courses.js';
 import { todayYmd } from '../src/domain.js';
 
 let t;
@@ -351,6 +351,66 @@ test('dávkovanie: upozornenie so všetkými údajmi o dávke', () => {
   assert.match(late.body, /^⏰ Dávka z 20:00 ešte nie je zapísaná/);
   assert.match(late.body, /Toto je posledná dávka liečby/);
   assert.match(doseMessage(course, '2026-11-17T19:00:00.000Z').body, /Ďalšia dávka: zajtra 8:00/);
+});
+
+test('doplnok výživy: upozornenie len mne, zelené, ráno s jedlom, najviac 2 opakovania', async () => {
+  const { householdId, api } = await family('supp@example.com', 'supp2@example.com');
+  const m = await api.saveMember(householdId, { name: 'Ivka', birthDate: '2019-04-04', weight: 20 });
+  for (const [ep, email] of [['s1', 'supp@example.com'], ['s2', 'supp2@example.com']]) {
+    await t.env.DB.prepare("INSERT INTO push_subscriptions (endpoint, email, p256dh, auth, created_at) VALUES (?, ?, 'x', 'y', '')").bind('https://push.example/' + ep, email).run();
+  }
+  const supp = await api.saveCourse(m.id, {
+    kind: 'supplement', medicineName: 'DeVit Forte 1500 IU kvapky', dosage: '1 kvp', times: ['08:00'], meal: 'with', startDate: todayYmd(), days: null,
+  });
+  assert.equal(supp.kind, 'supplement');
+  assert.equal(supp.meal, 'with');
+  assert.equal(supp.notifyTo, 'supp@example.com'); // doplnok predvolene len mne
+  assert.equal(supp.substanceId, '');
+  const row = await t.env.DB.prepare('SELECT * FROM zdravko_courses WHERE id = ?').bind(supp.id).first();
+  assert.deepEqual((await courseRecipients(t.env.DB, row)).map((r) => r.email), ['supp@example.com']);
+
+  // celej rodine / liek predvolene celej rodine / liek len mne
+  const all = await api.saveCourse(m.id, { ...supp, notify: 'all' });
+  assert.equal(all.notifyTo, '');
+  const allRow = await t.env.DB.prepare('SELECT * FROM zdravko_courses WHERE id = ?').bind(supp.id).first();
+  assert.deepEqual((await courseRecipients(t.env.DB, allRow)).map((r) => r.email).sort(), ['supp2@example.com', 'supp@example.com']);
+  const drug = await api.saveCourse(m.id, { medicineName: 'Amoksiklav', times: ['08:00'], startDate: todayYmd(), days: 5 });
+  assert.equal(drug.kind, 'drug');
+  assert.equal(drug.notifyTo, '');
+  assert.equal((await api.saveCourse(m.id, { ...drug, notify: 'me' })).notifyTo, 'supp@example.com');
+  await api.saveCourse(m.id, { ...supp, notify: 'me' });
+
+  // nezapísaný doplnok sa pripomenie znova najviac 2-krát
+  const due = new Date(Date.now() - 5 * 60000).toISOString();
+  await t.env.DB.prepare('UPDATE zdravko_courses SET next_at = ? WHERE id = ?').bind(due, supp.id).run();
+  await sendZdravkoReminders(t.env.DB, new Date());
+  const far = new Date(Date.now() + 20 * 3600000).toISOString();
+  await t.env.DB.prepare('UPDATE zdravko_courses SET next_at = ? WHERE id = ?').bind(far, supp.id).run();
+  const followup = () => t.env.DB.prepare('SELECT followup_at, followup_count FROM zdravko_courses WHERE id = ?').bind(supp.id).first();
+  const at = (i) => new Date(Date.parse(due) + i * 30 * 60000 + 60000);
+  await sendZdravkoReminders(t.env.DB, at(1));
+  assert.equal((await followup()).followup_count, 1);
+  await sendZdravkoReminders(t.env.DB, at(2));
+  assert.equal((await followup()).followup_at, ''); // 2. opakovanie je posledné
+});
+
+test('doplnok výživy: text upozornenia', () => {
+  assert.equal(dayPart('07:30'), 'ráno');
+  assert.equal(dayPart('12:30'), 'na obed');
+  assert.equal(dayPart('19:00'), 'večer');
+  assert.equal(dayPart('21:30'), 'pred spaním');
+  const course = {
+    id: 's1', kind: 'supplement', meal: 'with', member_name: 'Roman', medicine_name: 'DeVit Forte 1500 IU kvapky', dosage: '1 kvp', notes: '',
+    times: JSON.stringify(['08:00']), start_date: '2026-11-15', end_date: '',
+  };
+  const msg = doseMessage(course, '2026-11-17T07:00:00.000Z'); // 8:00 v Bratislave
+  assert.equal(msg.title, '🌿 Doplnok – Roman: DeVit Forte 1500 IU kvapky · 1 kvapka');
+  assert.equal(msg.body, ['Užiť: 1 kvapka – DeVit Forte 1500 IU kvapky', 'Kedy: ráno 08:00 · s jedlom'].join('\n'));
+  const two = doseMessage({ ...course, times: JSON.stringify(['08:00', '19:00']), meal: 'empty' }, '2026-11-17T07:00:00.000Z', 1);
+  assert.match(two.title, /^⏰ Ešte neužité \(1\/2\) – Roman/);
+  assert.match(two.body, /Rozpis: 2× denne – ráno 8:00, večer 19:00/);
+  assert.match(two.body, /Kedy: ráno 08:00 · nalačno/);
+  assert.match(two.body, /Ďalšia dávka: 19:00/);
 });
 
 test('záznam zapísaný bez internetu: opakované odoslanie s clientId sa neuloží dvakrát', async () => {

@@ -119,6 +119,7 @@ const METHODS = {
   'zdravko/saveCourse': zdravkoCourses.saveCourse,
   'zdravko/stopCourse': zdravkoCourses.stopCourse,
   'zdravko/deleteCourse': zdravkoCourses.deleteCourse,
+  'zdravko/testCourse': zdravkoCourses.testCourse,
   'zdravko/importFirebase': zdravkoImport,
   'zdravko/analyzeReport': zdravkoReport.analyzeReport,
   'zdravko/getReportImage': zdravkoReport.getReportImage,

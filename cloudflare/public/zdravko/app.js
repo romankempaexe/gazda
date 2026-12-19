@@ -2073,12 +2073,14 @@
         '<div><span class="ms">event</span>Od ' + dmy(c.startDate) + (c.endDate ? ' do ' + dmy(c.endDate) + ' (' + plural(courseTotalDays(c), 'deň', 'dni', 'dní') + ')' : ' – do odvolania') + '</div>' +
         (c.notes ? '<div><span class="ms">notes</span>' + esc(c.notes) + '</div>' : '') +
         '<div><span class="ms">' + (c.notifyTo ? 'person' : 'groups') + '</span>' + esc(notifyLabel(c).replace(/^u/, 'U')) + '</div>' +
+        (on ? '<div><span class="ms">notifications_active</span>' + (c.nextAt ? 'Ďalšia pripomienka zo servera ' + esc(whenText(Date.parse(c.nextAt))) : 'Server už žiadnu pripomienku nenaplánoval') + '</div>' : '') +
         '<div><span class="ms">history</span>' + (isSupp(c) ? 'Užité' : 'Podaných dávok') + ': ' + doses.length + (doses[0] ? ' (naposledy ' + esc(dayLabel(ymd(new Date(doses[0].recordedAt))).toLowerCase()) + ' o ' + hm(doses[0].recordedAt) + ')' : '') + '</div>' +
         '</div>' +
         '<div class="pick-list">' +
         (on
           ? '<button type="button" class="btn tonal" id="edit"><span class="ms">edit</span>Upraviť (dávka, časy, počet dní' + (isSupp(c) ? ', komu pripomenúť' : '') + ')</button>' +
-            '<button type="button" class="btn tonal" id="stop"><span class="ms">close</span>' + (isSupp(c) ? 'Ukončiť doplnok' : 'Ukončiť dávkovanie') + '</button>'
+            '<button type="button" class="btn tonal" id="stop"><span class="ms">close</span>' + (isSupp(c) ? 'Ukončiť doplnok' : 'Ukončiť dávkovanie') + '</button>' +
+            '<button type="button" class="btn tonal" id="testDose"><span class="ms">notifications</span>Poslať skúšobnú pripomienku</button>'
           : '<button type="button" class="btn tonal" id="again"><span class="ms">sync</span>Spustiť znova od dnes</button>') +
         '</div>' +
         '<div class="actions"><button type="button" class="btn text danger-text" id="del" style="margin-right:auto"><span class="ms">delete</span>Vymazať</button>' +
@@ -2092,6 +2094,31 @@
         if (again) {
           again.onclick = () =>
             form(m, { ...c, id: null, startDate: today(), endDate: c.endDate ? addDays(today(), courseTotalDays(c) - 1) : '' });
+        }
+        const testDose = root.querySelector('#testDose');
+        if (testDose) {
+          testDose.onclick = async () => {
+            testDose.disabled = true;
+            try {
+              const r = await api('zdravko/testCourse', c.id);
+              const who = r.targets.map((e) => (e === FG.state.email ? 'tebe' : e.split('@')[0])).join(', ');
+              let msg;
+              if (!r.withPush.length) {
+                msg = 'Pripomienka ide ' + who + ', ale ' + (r.targets.length > 1 ? 'nikto z nich nemá' : 'nemá') +
+                  ' zapnuté upozornenia na žiadnom zariadení. Zapni ich zvončekom hore (na každom telefóne zvlášť).';
+              } else if (!r.sent) {
+                msg = 'Push služba správu neprijala. Vypni a znova zapni upozornenia zvončekom hore a skús to znova.';
+              } else {
+                msg = 'Skúšobná pripomienka odišla na ' + plural(r.sent, 'zariadenie', 'zariadenia', 'zariadení') + ' (' + who + '). ' +
+                  'Ak v telefóne neprišla, skontroluj, či má prehliadač / aplikácia Family Grid povolené upozornenia.';
+              }
+              await FG.confirmDialog('Skúšobná pripomienka', esc(msg), 'OK');
+            } catch (err) {
+              showError(err);
+            } finally {
+              testDose.disabled = false;
+            }
+          };
         }
         const stop = root.querySelector('#stop');
         if (stop) {

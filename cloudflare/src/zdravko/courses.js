@@ -276,6 +276,34 @@ export async function deleteCourse(c, courseId) {
   return { ok: true };
 }
 
+/**
+ * Skúšobná pripomienka dávky hneď teraz – rovnaká správa a rovnakí príjemcovia ako z cronu.
+ * Vráti, komu mala ísť, koľko z nich má zapnuté upozornenia a na koľko zariadení odišla.
+ */
+export async function testCourse(c, courseId) {
+  const row = await findRow(c, 'zdravko_courses', courseId, 'Dávkovanie');
+  const m = await findMember(c, row.member_id);
+  const course = { ...row, member_name: m.name };
+  const targets = row.notify_to
+    ? [row.notify_to]
+    : (await c.db.prepare('SELECT email FROM members WHERE household_id = ?').bind(row.household_id).all()).results.map((r) => r.email);
+  const recipients = await courseRecipients(c.db, course);
+  const times = [...JSON.parse(row.times || '[]')].sort();
+  const now = Date.now();
+  const doseIso = new Date(nextDoseMs(row, now - 60000) || now).toISOString();
+  const message = doseMessage(course, doseIso);
+  message.title = '🔔 Skúška – ' + message.title;
+  let sent = 0;
+  for (const r of recipients) sent += await sendToUser(c.db, r.email, message);
+  return {
+    targets,
+    withPush: recipients.map((r) => r.email),
+    sent,
+    nextAt: row.next_at,
+    times,
+  };
+}
+
 // ---- Pripomienky (cron) ------------------------------------------------------------------------------
 
 const recipientsOf = async (db, householdId) =>

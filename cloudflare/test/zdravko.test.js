@@ -368,6 +368,11 @@ test('doplnok výživy: upozornenie len mne, zelené, ráno s jedlom, najviac 2 
   assert.equal(supp.substanceId, '');
   const row = await t.env.DB.prepare('SELECT * FROM zdravko_courses WHERE id = ?').bind(supp.id).first();
   assert.deepEqual((await courseRecipients(t.env.DB, row)).map((r) => r.email), ['supp@example.com']);
+  // skúšobná pripomienka: rovnakí príjemcovia ako z cronu
+  const probe = await api.testCourse(supp.id);
+  assert.deepEqual(probe.targets, ['supp@example.com']);
+  assert.deepEqual(probe.withPush, ['supp@example.com']);
+  assert.deepEqual(probe.times, ['08:00']);
 
   // celej rodine / liek predvolene celej rodine / liek len mne
   const all = await api.saveCourse(m.id, { ...supp, notify: 'all' });

@@ -2377,58 +2377,16 @@
       })
       .map(([id]) => id);
   }
-  /** Overený výrobok podľa názvu; vlastný názov („Devit kvapky“) sa porovná aj voľnejšie – nie však doplnok z obalov. */
   const suppProductByName = (name) => {
     const n = fold(name).trim();
-    const exact = SUPPS.products.find((p) => fold(p.name) === n || p.aka.some((a) => fold(a) === n));
-    if (exact || sdbByName(name)) return exact || null;
-    return SUPPS.products.find((p) => n.startsWith(fold(p.name)) || p.aka.some((a) => a.length >= 5 && n.includes(fold(a)))) || null;
+    return (
+      SUPPS.products.find((p) => fold(p.name) === n || p.aka.some((a) => fold(a) === n)) ||
+      SUPPS.products.find((p) => n.startsWith(fold(p.name)) || p.aka.some((a) => a.length >= 5 && n.includes(fold(a)))) ||
+      null
+    );
   };
 
-  // Doplnky z obalov (MojaLekáreň.sk, scripts/mojalekaren_doplnky.py) – načítajú sa až pri hľadaní doplnku.
-  let SDB = null;
-  let sdbLoading = null;
-  let sdbIndex = null;
-  function loadSuppDb() {
-    if (SDB) return Promise.resolve(SDB);
-    if (!sdbLoading) {
-      sdbLoading = new Promise((resolve, reject) => {
-        const done = () => {
-          if (!window.ZDRAVKO_SUPPS_DB) return reject(new Error('Databázu doplnkov sa nepodarilo načítať.'));
-          SDB = window.ZDRAVKO_SUPPS_DB;
-          resolve(SDB);
-        };
-        if (window.ZDRAVKO_SUPPS_DB) return done();
-        const el = document.createElement('script');
-        el.src = '/zdravko/supplements-db.js';
-        el.onload = done;
-        el.onerror = () => {
-          sdbLoading = null;
-          el.remove();
-          reject(new Error('Databázu doplnkov sa nepodarilo načítať. Skontroluj pripojenie na internet.'));
-        };
-        document.head.appendChild(el);
-      });
-    }
-    return sdbLoading;
-  }
-  const SLOT_CODES = { r: 'morning', o: 'noon', v: 'evening', s: 'bed' };
-  /** Doplnky z obalov: { name, brand, group, form, dosage, perDose, warn, url, leaflet, forWho, slots, meal, perDay, amount, unit }. */
-  function sdbList() {
-    if (!SDB) return [];
-    if (!sdbIndex) {
-      sdbIndex = SDB.items.map(([name, brand, group, form, dosage, perDose, warn, slug, leaflet, forWho, slots, meal, perDay, amount, unit]) => ({
-        name, brand, group: SDB.groups[group] || '', form, dosage, perDose, warn,
-        url: SDB.base + slug + '/', leaflet: leaflet ? SDB.base + slug + '/pribalovy-letak/' : '', forWho,
-        slots: [...slots].map((c) => SLOT_CODES[c]).filter(Boolean), meal, perDay, amount, unit,
-        fname: fold(name), fall: fold(name + ' ' + brand + ' ' + (SDB.groups[group] || '')),
-      }));
-    }
-    return sdbIndex;
-  }
-  const sdbByName = (name) => sdbList().find((d) => d.name === name) || null;
-
-  /** Hľadanie doplnku: overené výrobky, doplnky z obalov (MojaLekáreň.sk), potom všeobecné zložky (Vitamín D3, Horčík …). */
+  /** Hľadanie doplnku: konkrétne výrobky, potom všeobecné zložky (Vitamín D3, Horčík …). */
   function searchSupps(q) {
     const words = fold(q).trim().split(/\s+/).filter(Boolean);
     if (!words.length) return [];
@@ -2436,17 +2394,10 @@
     const products = SUPPS.products
       .filter((p) => has(fold([p.name, ...p.aka, ...p.ing.map((i) => SUPPS.ingredients[i].name)].join(' '))))
       .map((p) => ({ name: p.name, sub: [p.ing.map((i) => SUPPS.ingredients[i].name).join(', '), p.age].filter(Boolean).join(' · '), product: true }));
-    const rank = (d) => (d.fname.startsWith(words[0]) ? 0 : d.fname.includes(words[0]) ? 1 : 2);
-    const db = sdbList()
-      .filter((d) => has(d.fall))
-      .map((d, i) => [rank(d), i, d])
-      .sort((a, b) => a[0] - b[0] || a[1] - b[1])
-      .slice(0, 12)
-      .map(([, , d]) => ({ name: d.name, sub: [d.form, d.group].filter(Boolean).join(' · '), product: true }));
     const ings = Object.values(SUPPS.ingredients)
       .filter((x) => has(fold(x.name + ' ' + x.keys.join(' '))))
       .map((x) => ({ name: x.name, sub: 'Všeobecné odporúčanie', product: false }));
-    return [...products, ...db, ...ings.slice(0, 3)].slice(0, 15);
+    return [...products, ...ings].slice(0, 8);
   }
 
   /** Celé roky veku (pre „od 3 rokov“). */
@@ -2463,44 +2414,28 @@
    */
   function suppAdvice(name, m) {
     const product = suppProductByName(name);
-    const db = sdbByName(name);
     const ingIds = [...new Set([...(product ? product.ing : []), ...suppIngredients(name)])];
     const generic = Object.values(SUPPS.ingredients).find((x) => x.name === name);
     if (generic && !ingIds.length) ingIds.push(Object.keys(SUPPS.ingredients).find((k) => SUPPS.ingredients[k] === generic));
-    // z názvu nič – skús zložky v dávke z obalu (prvá rozpoznaná)
-    if (db && !ingIds.length) ingIds.push(...suppIngredients(db.perDose).slice(0, 1));
-    if (!product && !db && !ingIds.length) return null;
+    if (!product && !ingIds.length) return null;
     const ings = ingIds.map((id) => SUPPS.ingredients[id]);
     const main = ings[0] || {};
-    let slots = product ? product.slots : db && db.slots.length ? db.slots : main.slots || ['morning'];
-    // koľkokrát denne podľa obalu (2× = ráno a večer, 3× = aj na obed …)
-    const per = db && !product ? Math.min(db.perDay || 0, 4) : 0;
-    if (per > slots.length) {
-      const order = per === 2 ? ['morning', 'evening'] : per === 3 ? ['morning', 'noon', 'evening'] : ['morning', 'noon', 'evening', 'bed'];
-      slots = [...new Set([...slots, ...order])].slice(0, per);
-    }
-    const meal = product ? product.meal : (db && db.meal) || main.meal || '';
-    // odkiaľ je čas a jedlo: z obalu, alebo odhad podľa zložky
-    const fromLabel = Boolean(product || (db && (db.slots.length || db.meal)));
-    let amount = product ? product.amount || '' : db && db.amount && SUPP_UNITS.some(([u]) => u === db.unit) ? db.amount : '';
+    const slots = product ? product.slots : main.slots || ['morning'];
+    const meal = product ? product.meal : main.meal;
+    let amount = product ? product.amount || '' : '';
     if (product && product.perKg && m.weight) amount = String(Math.max(0.5, Math.round(m.weight * product.perKg * 2) / 2));
     const warn = [];
     const years = ageYears(m.birthDate);
     const minAge = product && /od (\d+) rok/.exec(product.age || '');
     if (minAge && years !== null && years < Number(minAge[1])) warn.push(esc(product.name) + ' je podľa obalu ' + esc(product.age) + ' – ' + esc(m.name) + ' má ' + years + ' r. Poraď sa s lekárom alebo lekárnikom.');
     if (product && product.perKg && !m.weight) warn.push('Dávka sa ráta podľa váhy – doplň váhu člena, vypočítam ju.');
-    if (db && /dospel/i.test(db.forWho || '') && !/det/i.test(db.forWho || '') && years !== null && years < 18) {
-      warn.push('Podľa obalu je ' + esc(db.name) + ' určený pre dospelých – pri deťoch sa poraď s lekárom alebo lekárnikom.');
-    }
     return {
       product,
-      db,
-      fromLabel,
       ingIds,
       slots,
       meal,
       amount,
-      unit: product ? product.unit : db && db.unit && SUPP_UNITS.some(([u]) => u === db.unit) ? db.unit : main.unit || 'tbl',
+      unit: product ? product.unit : main.unit || 'tbl',
       perKgNote: product && product.perKg && m.weight ? fmt(m.weight) + ' kg × ' + fmt(product.perKg) + ' ml/kg' : '',
       tips: ings.map((x) => [x.name, x.tip]),
       warn,
@@ -2624,7 +2559,6 @@
             return;
           }
           const p = advice.product;
-          const db = advice.db;
           const when = advice.slots.map(slotName).join(' + ') + (advice.meal ? ' · ' + MEAL_TEXT[advice.meal] : '');
           box.innerHTML =
             '<div class="zd-supp-advice"><div class="zd-supp-advice-head"><span class="ms">tips_and_updates</span><b>Odporúčanie</b>' +
@@ -2632,20 +2566,9 @@
             '<div class="zd-supp-when"><span class="ms">schedule</span>' + esc(when) +
             (advice.amount ? ' · <b>' + esc(advice.amount.replace('.', ',') + ' ' + advice.unit) + '</b>' + (advice.perKgNote ? ' <span class="muted">(' + esc(advice.perKgNote) + ')</span>' : '') : '') + '</div>' +
             (p ? '<div class="zd-supp-label"><span class="ms">description</span><div><b>Z obalu' + (p.age ? ' · ' + esc(p.age) : '') + ':</b> ' + esc(p.dose) + '</div></div>' : '') +
-            (!p && db
-              ? '<div class="zd-supp-label"><span class="ms">description</span><div><b>Z obalu' + (db.forWho ? ' · pre ' + esc(db.forWho.toLowerCase()) : '') + ':</b> ' +
-                esc(db.dosage || 'dávkovanie na obale neuvedené') + '</div></div>' +
-                (db.perDose ? '<details class="zd-supp-more"><summary>Zloženie v dávke</summary><div>' + esc(db.perDose) + '</div></details>' : '') +
-                (db.warn ? '<div class="zd-supp-tip"><b>Upozornenie z obalu:</b> ' + esc(db.warn) + '</div>' : '') +
-                (advice.fromLabel ? '' : '<div class="zd-supp-tip muted">Čas a jedlo obal neuvádza – odporúčanie je podľa zložky.</div>')
-              : '') +
             advice.tips.map(([n, t]) => '<div class="zd-supp-tip"><b>' + esc(n) + ':</b> ' + esc(t) + '</div>').join('') +
             advice.warn.map((w) => '<div class="hint warn"><span class="ms">warning</span>' + w + '</div>').join('') +
             (p && p.src ? '<a class="zd-supp-src" href="' + esc(p.src) + '" target="_blank" rel="noopener">Zdroj dávkovania <span class="ms">open_in_new</span></a>' : '') +
-            (!p && db
-              ? '<div class="zd-supp-links"><a class="zd-supp-src" href="' + esc(db.url) + '" target="_blank" rel="noopener">Obal na MojaLekáreň.sk <span class="ms">open_in_new</span></a>' +
-                (db.leaflet ? '<a class="zd-supp-src" href="' + esc(db.leaflet) + '" target="_blank" rel="noopener">Príbalový leták <span class="ms">open_in_new</span></a>' : '') + '</div>'
-              : '') +
             '<div class="zd-supp-foot">Pri doplnkoch vždy platí dávkovanie na obale; pri liekoch, tehotenstve a u malých detí sa poraď s lekárom alebo lekárnikom.</div></div>';
           box.querySelector('#useAdvice').onclick = () => {
             applyAdvice(true);
@@ -2654,11 +2577,9 @@
         };
         const showMed = () => {
           const p = sel.name ? suppProductByName(sel.name) : null;
-          const db = sel.name && !p ? sdbByName(sel.name) : null;
           root.querySelector('#medSel').innerHTML = sel.name
             ? '<div class="zd-med-picked supp"><span class="ms">check_circle</span><div><b>' + esc(sel.name) + '</b>' +
-              (p ? '<span>' + esc(p.ing.map((i) => SUPPS.ingredients[i].name).join(', ')) + '</span>' : '') +
-              (db ? '<span>' + esc([db.brand, db.form, db.group].filter(Boolean).join(' · ')) + '</span>' : '') + '</div>' +
+              (p ? '<span>' + esc(p.ing.map((i) => SUPPS.ingredients[i].name).join(', ')) + '</span>' : '') + '</div>' +
               '<button type="button" class="icon-btn small" id="medClear" title="Iný doplnok"><span class="ms">close</span></button></div>'
             : '';
           root.querySelector('#medChips').classList.toggle('hidden', Boolean(sel.name));
@@ -2692,13 +2613,6 @@
         let hits = [];
         f.medSearch.oninput = () => {
           const q = f.medSearch.value.trim();
-          if (!SDB && q.length >= 2) {
-            found.innerHTML = '<div class="muted">Načítavam databázu doplnkov…</div>';
-            return loadSuppDb().then(() => f.medSearch.oninput(), () => {
-              SDB = { groups: [], items: [], base: '' }; // bez databázy aspoň overené výrobky a zložky
-              f.medSearch.oninput();
-            });
-          }
           hits = q.length < 2 ? [] : searchSupps(q);
           found.innerHTML = q.length < 2 ? '' :
             hits.map((d, i) => '<button type="button" data-hit="' + i + '"><b>' + esc(d.name) + '</b><span>' + esc(d.sub) + '</span></button>').join('') +
@@ -2811,12 +2725,6 @@
         showDays();
         showNotify();
         if (!editing && sel.name) applyAdvice(false);
-        // doplnok z obalov (napr. pri úprave) – odporúčanie, keď sa databáza načíta
-        loadSuppDb().then(() => {
-          if (!sel.name || !sdbByName(sel.name)) return;
-          showMed();
-          if (!editing) applyAdvice(false);
-        }, () => {});
 
         f.onsubmit = (e) => {
           e.preventDefault();

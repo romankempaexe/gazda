@@ -1493,7 +1493,3 @@ p.zd-rules {
 .zd-supp-form .chip .ms,
 #notify .chip .ms { font-size: 18px; margin-right: 4px; vertical-align: -4px; }
 .zd-supp-form #notifyHint { margin-top: 6px; }
-.zd-supp-more summary { cursor: pointer; color: var(--primary); font-size: 13.5px; }
-.zd-supp-more div { white-space: pre-line; font-size: 13px; color: var(--muted); margin-top: 4px; }
-.zd-supp-links { display: flex; flex-wrap: wrap; gap: 4px 14px; }
-.zd-supp-tip.muted { color: var(--muted); font-size: 13px; }

@@ -628,7 +628,7 @@
           (recent(lastTemp) || recent(lastMed) || next || dose
             ? '<div class="zd-chips">' +
               (dose
-                ? '<span class="zd-chip course' + (dose.due ? ' bad' : '') + '"><span class="ms">' + (dose.due ? 'notifications_active' : 'medication') + '</span>' +
+                ? '<span class="zd-chip course' + (isSupp(dose.course) ? ' supp' : '') + (dose.due ? ' bad' : '') + '"><span class="ms">' + (dose.due ? 'notifications_active' : isSupp(dose.course) ? 'eco' : 'medication') + '</span>' +
                   (dose.due ? 'Teraz ' : '') + hmMs(dose.ms) + ' · ' + esc(dose.course.medicineName) + '</span>'
                 : '') +
               (recent(lastTemp) ? '<span class="zd-chip ' + tempClass(lastTemp.temperature) + '"><span class="ms">thermometer</span>' + fmt(lastTemp.temperature) + ' °C · ' + esc(ago(lastTemp.recordedAt)) + '</span>' : '') +
@@ -996,6 +996,8 @@
     const p = period();
     const recs = recordsOf(m.id)
       .filter((r) => r.type !== 'calendar_event')
+      // užité doplnky výživy (vitamíny …) do choroby nepatria – sú na karte Dávky
+      .filter((r) => !(r.courseId && isSupp(findCourse(r.courseId))))
       .filter((r) => {
         const t = Date.parse(r.recordedAt);
         return t >= p.from && t < p.to;
@@ -1948,27 +1950,39 @@
   function renderCourses(m, head) {
     const list = coursesOf(m.id);
     const active = list.filter(courseActive);
+    const activeDrugs = active.filter((c) => !isSupp(c));
+    const activeSupps = active.filter(isSupp);
     const done = list.filter((c) => !courseActive(c)).sort((a, b) => (b.endDate || b.startDate).localeCompare(a.endDate || a.startDate));
     $('view').innerHTML =
       head +
-      (active.length
-        ? active.map((c) => courseCard(c)).join('')
-        : '<div class="empty compact"><span class="ms">medication</span><div>Žiadne prebiehajúce dávkovanie. Pridaj liek z databázy, nastav dávku a koľkokrát denne – ' +
-          'Zdravko pripomenie každú dávku celej rodine.</div></div>') +
+      (activeDrugs.length
+        ? activeDrugs.map((c) => courseCard(c)).join('')
+        : '<div class="empty compact"><span class="ms">medication</span><div>Žiadne prebiehajúce dávkovanie lieku. Pridaj liek z databázy, nastav dávku a koľkokrát denne – ' +
+          'Zdravko pripomenie každú dávku.</div></div>') +
+      '<div class="zd-supp-title"><span class="ms">eco</span>Doplnky výživy' + (activeSupps.length ? ' <span>' + activeSupps.length + '</span>' : '') + '</div>' +
+      (activeSupps.length
+        ? activeSupps.map((c) => courseCard(c)).join('')
+        : '<button type="button" class="zd-supp-empty" id="addSuppEmpty"><span class="ms">add</span><div><b>Pridať doplnok výživy</b>' +
+          '<span>Vitamín D, probiotiká, horčík … – poradím, kedy a ako ho užiť, a pripomeniem ho len tebe.</span></div></button>') +
       (done.length
         ? '<details class="zd-course-done"><summary>Ukončené (' + done.length + ')</summary>' + done.map((c) => courseCard(c)).join('') + '</details>'
         : '') +
       reportHistory(m) +
       '<div class="grid-note">Pripomienka príde v čase každej dávky všetkým v rodine so zapnutými upozorneniami (ak už dávku niekto nezapísal); ' +
-      'kým ju nikto nezapíše ako podanú, príde znova každú pol hodinu (najviac 6-krát, nie po ďalšej dávke). Dávkovanie vždy podľa lekára alebo príbalového letáku.</div>';
+      'kým ju nikto nezapíše ako podanú, príde znova každú pol hodinu (najviac 6-krát, nie po ďalšej dávke). Pri dávkovaní nastavenom „len mne“ príde len tomu, kto ho nastavil. ' +
+      'Doplnky výživy majú zelenú pripomienku 🌿 a pripomenú sa znova najviac 2-krát. Dávkovanie vždy podľa lekára, príbalového letáku alebo obalu.</div>';
+    const addSupp = $('addSuppEmpty');
+    if (addSupp) addSupp.onclick = () => supplementForm(m, null);
     $('view').querySelectorAll('[data-give-course]').forEach((b) => (b.onclick = () => giveDose(m, findCourse(b.dataset.giveCourse), b)));
     $('view').querySelectorAll('[data-course]').forEach((b) => (b.onclick = () => courseMenu(m, findCourse(b.dataset.course))));
     $('view').querySelectorAll('[data-report]').forEach((b) => (b.onclick = () => openReport(m, b.dataset.report)));
     fab(
       '<button type="button" class="btn tonal" id="scanReport" title="Správa od lekára – dávkovanie cez AI"><span class="ms">document_scanner</span>Správa</button>' +
-        '<button type="button" class="btn" id="addCourse"><span class="ms">add</span>Dávkovanie</button>',
+        '<button type="button" class="btn supp" id="addSupp"><span class="ms">eco</span>Doplnok</button>' +
+        '<button type="button" class="btn" id="addCourse"><span class="ms">add</span>Liek</button>',
       (el) => {
         el.querySelector('#addCourse').onclick = () => courseForm(m, null);
+        el.querySelector('#addSupp').onclick = () => supplementForm(m, null);
         el.querySelector('#scanReport').onclick = () => reportStart(m);
       }
     );
@@ -1982,9 +1996,11 @@
     const total = courseTotalDays(c);
     const dayN = Math.min(daysDiff(c.startDate, today()) + 1, total || Infinity);
     const started = c.startDate <= today();
+    const supp = isSupp(c);
     const sub = [
-      c.times.length + '× denne',
-      on ? (started ? 'deň ' + dayN + (total ? ' z ' + total : '') : 'od ' + dmy(c.startDate)) : total ? plural(total, 'deň', 'dni', 'dní') : '',
+      supp ? [...new Set(c.times.map(dayPartOf))].join(' + ') : c.times.length + '× denne',
+      supp && c.meal ? MEAL_TEXT[c.meal] : '',
+      on ? (started ? (supp && !total ? 'od ' + dmy(c.startDate) : 'deň ' + dayN + (total ? ' z ' + total : '')) : 'od ' + dmy(c.startDate)) : total ? plural(total, 'deň', 'dni', 'dní') : '',
       c.notes,
     ].filter(Boolean);
     let status = '';
@@ -2013,15 +2029,17 @@
       ? '<div class="zd-progress"><i style="width:' + Math.round((dayN / total) * 100) + '%"></i></div>'
       : '';
     return (
-      '<div class="card zd-course' + (on ? '' : ' done') + (st.due && on ? ' is-due' : '') + '">' +
-      '<div class="zd-course-head"><div class="zd-drug-icon"><span class="ms">medication</span></div>' +
+      '<div class="card zd-course' + (supp ? ' supp' : '') + (on ? '' : ' done') + (st.due && on ? ' is-due' : '') + '">' +
+      '<div class="zd-course-head"><div class="zd-drug-icon' + (supp ? ' supp' : '') + '"><span class="ms">' + (supp ? 'eco' : 'medication') + '</span></div>' +
       '<div class="card-body"><div class="card-title">' + esc(c.medicineName) + (c.dosage ? ' <span class="zd-course-dose">' + esc(c.dosage) + '</span>' : '') + '</div>' +
       '<div class="card-sub">' + esc(sub.join(' · ')) + '</div>' +
-      '<div class="zd-course-times">' + c.times.map((t) => '<span>' + shortTime(t) + '</span>').join('') + '</div></div>' +
-      '<button type="button" class="icon-btn" data-course="' + esc(c.id) + '" title="Možnosti"><span class="ms">more_vert</span></button></div>' +
+      '<div class="zd-course-times">' + c.times.map((t) => '<span>' + shortTime(t) + '</span>').join('') +
+      (on && (supp || c.notifyTo) ? '<span class="zd-notify' + (c.notifyTo ? ' me' : '') + '"><span class="ms">' + (c.notifyTo ? 'person' : 'groups') + '</span>' + esc(notifyLabel(c)) + '</span>' : '') +
+      '</div></div>' +
+      '<button type="button" class="icon-btn" data-course=""' + esc(c.id) + '" title="Možnosti"><span class="ms">more_vert</span></button></div>' +
       progress + status + slots +
       (on && started
-        ? '<button type="button" class="btn ' + (st.due ? '' : 'tonal ') + 'small zd-give" data-give-course="' + esc(c.id) + '"><span class="ms">check</span>Zapísať podanú dávku</button>'
+        ? '<button type="button" class="btn ' + (st.due ? '' : 'tonal ') + 'small zd-give" data-give-course="' + esc(c.id) + '"><span class="ms">check</span>' + (supp ? 'Zapísať užitie' : 'Zapísať podanú dávku') + '</button>'
         : '') +
       '</div>'
     );
@@ -2037,7 +2055,7 @@
       });
       render();
       const st = courseState(c);
-      toast((how === 'queued' ? 'Dávka zapísaná v telefóne – odošle sa, keď bude internet' : 'Dávka zapísaná') + (st.next ? ' – ďalšia ' + whenText(st.next.ms) : ''));
+      toast((how === 'queued' ? 'Dávka zapísaná v telefóne – odošle sa, keď bude internet' : isSupp(c) ? 'Užitie zapísané' : 'Dávka zapísaná') + (st.next ? ' – ďalšia ' + whenText(st.next.ms) : ''));
     } catch (err) {
       button.disabled = false;
       showError(err);
@@ -2049,16 +2067,18 @@
     const on = courseActive(c);
     const doses = S.data.records.filter((r) => r.courseId === c.id).sort((a, b) => b.recordedAt.localeCompare(a.recordedAt));
     openModal(
-      '<h2>' + esc(c.medicineName) + '</h2><div class="subtitle">' + esc([c.dosage, c.times.length + '× denne (' + c.times.map(shortTime).join(', ') + ')'].filter(Boolean).join(' · ')) + '</div>' +
+      '<h2>' + (isSupp(c) ? '<span class="ms zd-supp-ico">eco</span>' : '') + esc(c.medicineName) + '</h2><div class="subtitle">' +
+        esc([c.dosage, c.times.length + '× denne (' + c.times.map((t) => (isSupp(c) ? dayPartOf(t) + ' ' : '') + shortTime(t)).join(', ') + ')', isSupp(c) && c.meal ? MEAL_TEXT[c.meal] : ''].filter(Boolean).join(' · ')) + '</div>' +
         '<div class="members">' +
         '<div><span class="ms">event</span>Od ' + dmy(c.startDate) + (c.endDate ? ' do ' + dmy(c.endDate) + ' (' + plural(courseTotalDays(c), 'deň', 'dni', 'dní') + ')' : ' – do odvolania') + '</div>' +
         (c.notes ? '<div><span class="ms">notes</span>' + esc(c.notes) + '</div>' : '') +
-        '<div><span class="ms">history</span>Podaných dávok: ' + doses.length + (doses[0] ? ' (naposledy ' + esc(dayLabel(ymd(new Date(doses[0].recordedAt))).toLowerCase()) + ' o ' + hm(doses[0].recordedAt) + ')' : '') + '</div>' +
+        '<div><span class="ms">' + (c.notifyTo ? 'person' : 'groups') + '</span>' + esc(notifyLabel(c).replace(/^u/, 'U')) + '</div>' +
+        '<div><span class="ms">history</span>' + (isSupp(c) ? 'Užité' : 'Podaných dávok') + ': ' + doses.length + (doses[0] ? ' (naposledy ' + esc(dayLabel(ymd(new Date(doses[0].recordedAt))).toLowerCase()) + ' o ' + hm(doses[0].recordedAt) + ')' : '') + '</div>' +
         '</div>' +
         '<div class="pick-list">' +
         (on
-          ? '<button type="button" class="btn tonal" id="edit"><span class="ms">edit</span>Upraviť (dávka, časy, počet dní)</button>' +
-            '<button type="button" class="btn tonal" id="stop"><span class="ms">close</span>Ukončiť dávkovanie</button>'
+          ? '<button type="button" class="btn tonal" id="edit"><span class="ms">edit</span>Upraviť (dávka, časy, počet dní' + (isSupp(c) ? ', komu pripomenúť' : '') + ')</button>' +
+            '<button type="button" class="btn tonal" id="stop"><span class="ms">close</span>' + (isSupp(c) ? 'Ukončiť doplnok' : 'Ukončiť dávkovanie') + '</button>'
           : '<button type="button" class="btn tonal" id="again"><span class="ms">sync</span>Spustiť znova od dnes</button>') +
         '</div>' +
         '<div class="actions"><button type="button" class="btn text danger-text" id="del" style="margin-right:auto"><span class="ms">delete</span>Vymazať</button>' +
@@ -2066,11 +2086,12 @@
       (root) => {
         root.querySelector('#cancel').onclick = closeModal;
         const edit = root.querySelector('#edit');
-        if (edit) edit.onclick = () => courseForm(m, c);
+        const form = isSupp(c) ? supplementForm : courseForm;
+        if (edit) edit.onclick = () => form(m, c);
         const again = root.querySelector('#again');
         if (again) {
           again.onclick = () =>
-            courseForm(m, { ...c, id: null, startDate: today(), endDate: c.endDate ? addDays(today(), courseTotalDays(c) - 1) : '' });
+            form(m, { ...c, id: null, startDate: today(), endDate: c.endDate ? addDays(today(), courseTotalDays(c) - 1) : '' });
         }
         const stop = root.querySelector('#stop');
         if (stop) {
@@ -2107,8 +2128,8 @@
     const subs = DATA.substances;
     const editing = Boolean(c && c.id);
     const used = [...new Set([
-      ...coursesOf(m.id).map((x) => x.medicineName),
-      ...recordsOf(m.id).filter((r) => r.type === 'medicine').map((r) => r.medicineName),
+      ...coursesOf(m.id).filter((x) => !isSupp(x)).map((x) => x.medicineName),
+      ...recordsOf(m.id).filter((r) => r.type === 'medicine' && !(r.courseId && isSupp(findCourse(r.courseId)))).map((r) => r.medicineName),
     ])].filter((n) => !subs.some((x) => x.name === n)).slice(-5);
     const sel = {
       name: c ? c.medicineName : presetName || '',
@@ -2140,6 +2161,9 @@
         '<div class="field"><label>Počet dní</label><input name="days" inputmode="numeric" placeholder="do odvolania" value="' + esc(days ? String(days) : '') + '"></div></div>' +
         '<div class="chips wrap zd-seg" id="durChips">' + durChips.map(([v, l]) => '<button type="button" class="chip" data-days="' + v + '">' + l + '</button>').join('') + '</div></div>' +
         '<div class="field"><label>Poznámka (nepovinné)</label><input name="notes" maxlength="200" placeholder="napr. po jedle, zapiť vodou" value="' + esc(c ? c.notes : '') + '"></div>' +
+        '<div class="field"><label>Upozornenie na dávku</label><div class="chips zd-seg" id="notify">' +
+        '<button type="button" class="chip" data-notify="all"><span class="ms">groups</span>Celej rodine</button>' +
+        '<button type="button" class="chip" data-notify="me"><span class="ms">person</span>Len mne</button></div></div>' +
         '<div class="zd-course-sum" id="sum"></div>' +
         '<div class="actions"><button type="button" class="btn text" id="cancel">Zrušiť</button><button class="btn" id="save"><span class="ms">notifications_active</span>' +
         (editing ? 'Uložiť' : 'Spustiť dávkovanie') + '</button></div></form>',
@@ -2266,9 +2290,19 @@
             '</div>';
         }
 
+        let notify = c && c.notifyTo ? 'me' : 'all';
+        const showNotify = () => root.querySelectorAll('[data-notify]').forEach((x) => x.classList.toggle('active', x.dataset.notify === notify));
+        root.querySelectorAll('[data-notify]').forEach((b) => {
+          b.onclick = () => {
+            notify = b.dataset.notify;
+            showNotify();
+          };
+        });
+
         showMed();
         showTimes();
         showDays();
+        showNotify();
 
         f.onsubmit = (e) => {
           e.preventDefault();
@@ -2286,8 +2320,433 @@
               startDate: f.start.value,
               days: n ? Number(n) : null,
               notes: f.notes.value,
+              kind: 'drug',
+              notify,
             }),
             editing ? 'Dávkovanie uložené' : 'Dávkovanie spustené – pripomenieme každú dávku'
+          ).then((res) => {
+            if (!res || (S.view.name === 'member' && S.view.memberId === m.id && S.view.tab === 'meds')) return;
+            go({ name: 'member', memberId: m.id, tab: 'meds' }, S.view.name === 'member');
+          });
+        };
+      },
+      { focus: false }
+    );
+  }
+
+  // ---- Doplnky výživy (vitamíny, probiotiká …) ----------------------------------------------------------
+  //
+  // Dávkovanie ako pri liekoch, ale: časť dňa (ráno / na obed / večer / pred spaním), vzťah k jedlu
+  // (nalačno, s jedlom …), odporúčanie z databázy doplnkov (supplements.js) a upozornenie predvolene len mne.
+
+  const SUPPS = window.ZDRAVKO_SUPPS || { slots: [], meals: [], ingredients: {}, apart: [], products: [] };
+  const MEAL_TEXT = { empty: 'nalačno', before: 'pred jedlom', with: 's jedlom', after: 'po jedle', any: 'nezáleží na jedle' };
+  const SUPP_UNITS = [...UNITS.filter(([u]) => !['čípok', 'vdych', 'vstrek'].includes(u)), ['odmerka', 'odmerka'], ['kúsok', 'kúsok (gumík)']];
+  const isSupp = (c) => c && c.kind === 'supplement';
+  const slotName = (id) => (SUPPS.slots.find((s) => s[0] === id) || [id, id])[1];
+  const minutes = (t) => {
+    const [h, mi] = t.split(':').map(Number);
+    return h * 60 + mi;
+  };
+  /** Časť dňa podľa času (ako na serveri v upozornení). */
+  function dayPartOf(t) {
+    const x = minutes(t);
+    if (x >= 300 && x < 600) return 'ráno';
+    if (x >= 600 && x < 690) return 'doobeda';
+    if (x >= 690 && x < 840) return 'na obed';
+    if (x >= 840 && x < 1050) return 'poobede';
+    if (x >= 1050 && x < 1260) return 'večer';
+    if (x >= 1260 && x < 1410) return 'pred spaním';
+    return 'v noci';
+  }
+  /** Kto dostane pripomienku dávky. */
+  function notifyLabel(c) {
+    if (!c.notifyTo) return 'upozornenie celej rodine';
+    if (c.notifyTo === FG.state.email) return 'upozornenie len mne';
+    return 'upozornenie len pre ' + c.notifyTo.split('@')[0];
+  }
+
+  const suppKeyRe = {};
+  /** Zložky doplnku podľa slov v názve (aj vlastnom), napr. „Magnézium B6“ → horčík, B-komplex. */
+  function suppIngredients(name) {
+    const n = ' ' + fold(name) + ' ';
+    return Object.entries(SUPPS.ingredients)
+      .filter(([id, x]) => {
+        if (!suppKeyRe[id]) suppKeyRe[id] = new RegExp('(^|[^a-z0-9])(' + x.keys.map((k) => fold(k).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')');
+        return suppKeyRe[id].test(n);
+      })
+      .map(([id]) => id);
+  }
+  const suppProductByName = (name) => {
+    const n = fold(name).trim();
+    return (
+      SUPPS.products.find((p) => fold(p.name) === n || p.aka.some((a) => fold(a) === n)) ||
+      SUPPS.products.find((p) => n.startsWith(fold(p.name)) || p.aka.some((a) => a.length >= 5 && n.includes(fold(a)))) ||
+      null
+    );
+  };
+
+  /** Hľadanie doplnku: konkrétne výrobky, potom všeobecné zložky (Vitamín D3, Horčík …). */
+  function searchSupps(q) {
+    const words = fold(q).trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
+    const has = (text) => words.every((w) => text.includes(w));
+    const products = SUPPS.products
+      .filter((p) => has(fold([p.name, ...p.aka, ...p.ing.map((i) => SUPPS.ingredients[i].name)].join(' '))))
+      .map((p) => ({ name: p.name, sub: [p.ing.map((i) => SUPPS.ingredients[i].name).join(', '), p.age].filter(Boolean).join(' · '), product: true }));
+    const ings = Object.values(SUPPS.ingredients)
+      .filter((x) => has(fold(x.name + ' ' + x.keys.join(' '))))
+      .map((x) => ({ name: x.name, sub: 'Všeobecné odporúčanie', product: false }));
+    return [...products, ...ings].slice(0, 8);
+  }
+
+  /** Celé roky veku (pre „od 3 rokov“). */
+  function ageYears(birth) {
+    if (!birth) return null;
+    const b = parseYmd(birth);
+    const t = new Date();
+    return t.getFullYear() - b.getFullYear() - (t.getMonth() < b.getMonth() || (t.getMonth() === b.getMonth() && t.getDate() < b.getDate()) ? 1 : 0);
+  }
+
+  /**
+   * Odporúčanie pre doplnok: z výrobku (dávka z obalu) alebo zo zložiek – kedy (časti dňa), ako (jedlo),
+   * dávka (pri Imunoglukáne podľa váhy) a rady. null = doplnok nepoznáme.
+   */
+  function suppAdvice(name, m) {
+    const product = suppProductByName(name);
+    const ingIds = [...new Set([...(product ? product.ing : []), ...suppIngredients(name)])];
+    const generic = Object.values(SUPPS.ingredients).find((x) => x.name === name);
+    if (generic && !ingIds.length) ingIds.push(Object.keys(SUPPS.ingredients).find((k) => SUPPS.ingredients[k] === generic));
+    if (!product && !ingIds.length) return null;
+    const ings = ingIds.map((id) => SUPPS.ingredients[id]);
+    const main = ings[0] || {};
+    const slots = product ? product.slots : main.slots || ['morning'];
+    const meal = product ? product.meal : main.meal;
+    let amount = product ? product.amount || '' : '';
+    if (product && product.perKg && m.weight) amount = String(Math.max(0.5, Math.round(m.weight * product.perKg * 2) / 2));
+    const warn = [];
+    const years = ageYears(m.birthDate);
+    const minAge = product && /od (\d+) rok/.exec(product.age || '');
+    if (minAge && years !== null && years < Number(minAge[1])) warn.push(esc(product.name) + ' je podľa obalu ' + esc(product.age) + ' – ' + esc(m.name) + ' má ' + years + ' r. Poraď sa s lekárom alebo lekárnikom.');
+    if (product && product.perKg && !m.weight) warn.push('Dávka sa ráta podľa váhy – doplň váhu člena, vypočítam ju.');
+    return {
+      product,
+      ingIds,
+      slots,
+      meal,
+      amount,
+      unit: product ? product.unit : main.unit || 'tbl',
+      perKgNote: product && product.perKg && m.weight ? fmt(m.weight) + ' kg × ' + fmt(product.perKg) + ' ml/kg' : '',
+      tips: ings.map((x) => [x.name, x.tip]),
+      warn,
+    };
+  }
+
+  /** Upozornenia na doplnky, ktoré sa nemajú užívať naraz (železo s vápnikom …) a na antibiotiká pri probiotikách. */
+  function suppConflicts(m, name, times, selfId) {
+    const mine = suppIngredients(name);
+    const prod = suppProductByName(name);
+    if (prod) mine.push(...prod.ing);
+    const out = [];
+    const others = coursesOf(m.id).filter((x) => courseActive(x) && x.id !== selfId);
+    for (const o of others) {
+      if (!isSupp(o)) {
+        const d = DRUGS ? drugByName(o.medicineName) : null;
+        if (mine.includes('probiotic') && (!d || d.atc.startsWith('J01'))) {
+          out.push(esc(m.name) + ' užíva aj <b>' + esc(o.medicineName) + '</b>' + (d ? ' (antibiotikum)' : '') + ' – ' +
+            (d ? '' : 'ak je to antibiotikum, ') + 'probiotikum daj s odstupom 2 – 3 h, najlepšie v strede medzi jeho dávkami.');
+        }
+        if (mine.includes('fiber')) out.push('Vláknina môže znížiť vstrebávanie <b>' + esc(o.medicineName) + '</b> – odstup aspoň 2 h.');
+        continue;
+      }
+      const theirs = [...suppIngredients(o.medicineName), ...((suppProductByName(o.medicineName) || {}).ing || [])];
+      for (const [a, b, hours] of SUPPS.apart) {
+        const clash = (x, y) => mine.includes(x) && (y === '*' ? true : theirs.includes(y));
+        if (!(clash(a, b) || clash(b, a) || (b === '*' && theirs.includes(a)))) continue;
+        const close = times.some((t) => o.times.some((u) => Math.abs(minutes(t) - minutes(u)) < hours * 60));
+        if (!close) continue;
+        out.push('<b>' + esc(o.medicineName) + '</b> (' + o.times.map(shortTime).join(', ') + ') a tento doplnok užívaj s odstupom aspoň ' + hours + ' h – ' +
+          esc([a, b].filter((x) => x !== '*').map((x) => SUPPS.ingredients[x].name).join(' a ')) + ' sa navzájom horšie vstrebávajú.');
+        break;
+      }
+    }
+    return [...new Set(out)];
+  }
+
+  /** Časy doplnku → časti dňa (ráno …), čo najbližšie k predvoleným časom. */
+  function timesToSlots(times) {
+    const slotTimes = Object.fromEntries(SUPPS.slots.map(([id, , t]) => [id, t]));
+    const chosen = [];
+    for (const t of [...times].sort()) {
+      const free = SUPPS.slots.filter(([id]) => !chosen.includes(id));
+      if (!free.length) break;
+      const best = free.reduce((a, b) => (Math.abs(minutes(b[2]) - minutes(t)) < Math.abs(minutes(a[2]) - minutes(t)) ? b : a));
+      chosen.push(best[0]);
+      slotTimes[best[0]] = t;
+    }
+    return { chosen, slotTimes };
+  }
+
+  /** Nový / upravený doplnok výživy: čo, koľko, kedy (časti dňa), ako (jedlo), ako dlho, komu upozornenie. */
+  function supplementForm(m, c, presetName) {
+    const editing = Boolean(c && c.id);
+    const used = [...new Set((S.data.courses || []).filter(isSupp).map((x) => x.medicineName))].slice(-6);
+    const quick = [
+      ...SUPPS.products.slice(0, 4).map((p) => p.name),
+      ...['vitd', 'omega3', 'magnesium', 'probiotic', 'iron', 'vitc', 'multi'].map((k) => SUPPS.ingredients[k].name),
+    ];
+    const sel = { name: c ? c.medicineName : presetName || '' };
+    const init = c ? timesToSlots(c.times) : { chosen: [], slotTimes: Object.fromEntries(SUPPS.slots.map(([id, , t]) => [id, t])) };
+    let chosen = init.chosen;
+    const slotTimes = init.slotTimes;
+    let meal = c ? c.meal || '' : '';
+    let notify = c ? (c.notifyTo ? 'me' : 'all') : 'me';
+    let touched = editing; // pri úprave odporúčanie nič neprepíše samo
+    const dose = c && /^([\d.,]+)\s*(.*)$/.exec(c.dosage || '');
+    const days = c ? courseTotalDays(c) : null;
+    const durChips = [['30', '30 dní'], ['60', '2 mesiace'], ['90', '3 mesiace'], ['0', 'Do odvolania']];
+    openModal(
+      '<h2>' + (editing ? 'Upraviť doplnok' : 'Doplnok výživy') + ' – ' + esc(m.name) + '</h2><form id="f" class="zd-supp-form">' +
+        '<div class="zd-part" id="partSupp"><div class="zd-part-head"><span class="ms">eco</span>Doplnok výživy</div>' +
+        '<div id="medSel"></div>' +
+        '<div class="chips wrap zd-meds-pick" id="medChips">' + [...new Set([...used, ...quick])].map((n) => '<button type="button" class="chip" data-mname="' + esc(n) + '">' + esc(n) + '</button>').join('') + '</div>' +
+        '<div class="field zd-med-search"><span class="ms">search</span><input type="search" name="medSearch" placeholder="Hľadať doplnok (napr. DeVit, Probio-Fix, horčík)…" autocomplete="off"></div>' +
+        '<div class="zd-med-found" id="medFound"></div></div>' +
+        '<div id="advice"></div>' +
+        '<div class="zd-part"><div class="zd-part-head"><span class="ms">eco</span>Dávka</div>' +
+        '<div class="field"><div class="row"><input name="amount" inputmode="decimal" placeholder="napr. 1" autocomplete="off" value="' + esc(dose ? dose[1].replace('.', ',') : '') + '">' +
+        '<select name="unit">' + SUPP_UNITS.map(([u, label]) => '<option value="' + u + '"' + (dose && dose[2] === u ? ' selected' : '') + '>' + label + '</option>').join('') + '</select></div></div></div>' +
+        '<div class="zd-part"><div class="zd-part-head"><span class="ms">schedule</span>Kedy</div>' +
+        '<div class="zd-supp-slots" id="slots"></div>' +
+        '<div class="zd-part-sub">Ako</div>' +
+        '<div class="chips wrap zd-seg" id="meals">' + SUPPS.meals.map(([id, label, icon]) => '<button type="button" class="chip" data-meal="' + id + '"><span class="ms">' + icon + '</span>' + label + '</button>').join('') + '</div></div>' +
+        '<div class="zd-part"><div class="zd-part-head"><span class="ms">event</span>Ako dlho</div>' +
+        '<div class="row"><div class="field"><label>Od</label><input type="date" name="start" required value="' + esc(c ? c.startDate : today()) + '"></div>' +
+        '<div class="field"><label>Počet dní</label><input name="days" inputmode="numeric" placeholder="do odvolania" value="' + esc(days ? String(days) : '') + '"></div></div>' +
+        '<div class="chips wrap zd-seg" id="durChips">' + durChips.map(([v, l]) => '<button type="button" class="chip" data-days="' + v + '">' + l + '</button>').join('') + '</div></div>' +
+        '<div class="zd-part"><div class="zd-part-head"><span class="ms">notifications</span>Upozornenie na dávku</div>' +
+        '<div class="chips zd-seg" id="notify"><button type="button" class="chip" data-notify="me"><span class="ms">person</span>Len mne</button>' +
+        '<button type="button" class="chip" data-notify="all"><span class="ms">groups</span>Celej rodine</button></div>' +
+        '<div class="hint" id="notifyHint"></div></div>' +
+        '<div class="field"><label>Poznámka (nepovinné)</label><input name="notes" maxlength="200" placeholder="napr. zapiť pohárom vody" value="' + esc(c ? c.notes : '') + '"></div>' +
+        '<div id="conflicts"></div>' +
+        '<div class="zd-course-sum supp" id="sum"></div>' +
+        '<div class="actions"><button type="button" class="btn text" id="cancel">Zrušiť</button><button class="btn supp" id="save"><span class="ms">eco</span>' +
+        (editing ? 'Uložiť' : 'Spustiť doplnok') + '</button></div></form>',
+      (root) => {
+        const f = root.querySelector('#f');
+        root.querySelector('#cancel').onclick = closeModal;
+        const times = () => chosen.map((id) => slotTimes[id]).sort();
+
+        // ---- doplnok a odporúčanie
+        let advice = null;
+        const applyAdvice = (force) => {
+          if (!advice || (touched && !force)) return;
+          chosen = [...advice.slots];
+          meal = advice.meal || '';
+          if (advice.amount) f.amount.value = advice.amount.replace('.', ',');
+          if (SUPP_UNITS.some(([u]) => u === advice.unit)) f.unit.value = advice.unit;
+          showSlots();
+          showMeal();
+        };
+        const showAdvice = () => {
+          const box = root.querySelector('#advice');
+          advice = sel.name ? suppAdvice(sel.name, m) : null;
+          if (!sel.name) return (box.innerHTML = '');
+          if (!advice) {
+            box.innerHTML = '<div class="zd-supp-advice muted"><span class="ms">info</span><div>Tento doplnok v databáze nemáme – dávku a čas užitia nastav podľa obalu. ' +
+              'Tip: ak je v názve zložka (napr. „horčík“, „vitamín D“), poradím podľa nej.</div></div>';
+            return;
+          }
+          const p = advice.product;
+          const when = advice.slots.map(slotName).join(' + ') + (advice.meal ? ' · ' + MEAL_TEXT[advice.meal] : '');
+          box.innerHTML =
+            '<div class="zd-supp-advice"><div class="zd-supp-advice-head"><span class="ms">tips_and_updates</span><b>Odporúčanie</b>' +
+            '<button type="button" class="btn text small" id="useAdvice"><span class="ms">auto_fix_high</span>Použiť</button></div>' +
+            '<div class="zd-supp-when"><span class="ms">schedule</span>' + esc(when) +
+            (advice.amount ? ' · <b>' + esc(advice.amount.replace('.', ',') + ' ' + advice.unit) + '</b>' + (advice.perKgNote ? ' <span class="muted">(' + esc(advice.perKgNote) + ')</span>' : '') : '') + '</div>' +
+            (p ? '<div class="zd-supp-label"><span class="ms">description</span><div><b>Z obalu' + (p.age ? ' · ' + esc(p.age) : '') + ':</b> ' + esc(p.dose) + '</div></div>' : '') +
+            advice.tips.map(([n, t]) => '<div class="zd-supp-tip"><b>' + esc(n) + ':</b> ' + esc(t) + '</div>').join('') +
+            advice.warn.map((w) => '<div class="hint warn"><span class="ms">warning</span>' + w + '</div>').join('') +
+            (p && p.src ? '<a class="zd-supp-src" href="' + esc(p.src) + '" target="_blank" rel="noopener">Zdroj dávkovania <span class="ms">open_in_new</span></a>' : '') +
+            '<div class="zd-supp-foot">Pri doplnkoch vždy platí dávkovanie na obale; pri liekoch, tehotenstve a u malých detí sa poraď s lekárom alebo lekárnikom.</div></div>';
+          box.querySelector('#useAdvice').onclick = () => {
+            applyAdvice(true);
+            toast('Odporúčanie použité – časy môžeš upraviť');
+          };
+        };
+        const showMed = () => {
+          const p = sel.name ? suppProductByName(sel.name) : null;
+          root.querySelector('#medSel').innerHTML = sel.name
+            ? '<div class="zd-med-picked supp"><span class="ms">check_circle</span><div><b>' + esc(sel.name) + '</b>' +
+              (p ? '<span>' + esc(p.ing.map((i) => SUPPS.ingredients[i].name).join(', ')) + '</span>' : '') + '</div>' +
+              '<button type="button" class="icon-btn small" id="medClear" title="Iný doplnok"><span class="ms">close</span></button></div>'
+            : '';
+          root.querySelector('#medChips').classList.toggle('hidden', Boolean(sel.name));
+          root.querySelector('.zd-med-search').classList.toggle('hidden', Boolean(sel.name));
+          const clear = root.querySelector('#medClear');
+          if (clear) clear.onclick = () => {
+            sel.name = '';
+            showMed();
+            f.medSearch.focus();
+          };
+          showAdvice();
+          summary();
+        };
+        const pickMed = (name) => {
+          sel.name = name;
+          f.medSearch.value = '';
+          found.innerHTML = '';
+          if (!editing) {
+            touched = false;
+            f.amount.value = '';
+          }
+          showMed();
+          applyAdvice(false);
+          if (!chosen.length) {
+            chosen = ['morning'];
+            showSlots();
+          }
+        };
+        root.querySelectorAll('[data-mname]').forEach((b) => (b.onclick = () => pickMed(b.dataset.mname)));
+        const found = root.querySelector('#medFound');
+        let hits = [];
+        f.medSearch.oninput = () => {
+          const q = f.medSearch.value.trim();
+          hits = q.length < 2 ? [] : searchSupps(q);
+          found.innerHTML = q.length < 2 ? '' :
+            hits.map((d, i) => '<button type="button" data-hit="' + i + '"><b>' + esc(d.name) + '</b><span>' + esc(d.sub) + '</span></button>').join('') +
+            '<button type="button" data-own="1"><b>„' + esc(q) + '“</b><span>Použiť vlastný názov doplnku</span></button>';
+          found.querySelectorAll('[data-hit]').forEach((b) => (b.onclick = () => pickMed(hits[Number(b.dataset.hit)].name)));
+          const own = found.querySelector('[data-own]');
+          if (own) own.onclick = () => pickMed(q.replace(/\s+/g, ' ').slice(0, 80));
+        };
+        f.medSearch.onkeydown = (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            const q = f.medSearch.value.trim();
+            if (hits[0]) pickMed(hits[0].name);
+            else if (q) pickMed(q.replace(/\s+/g, ' ').slice(0, 80));
+          }
+        };
+
+        // ---- kedy: časti dňa (viac naraz) s časom, ktorý sa dá upraviť
+        function showSlots() {
+          root.querySelector('#slots').innerHTML = SUPPS.slots
+            .map(([id, label, , icon]) => {
+              const on = chosen.includes(id);
+              return '<div class="zd-supp-slot' + (on ? ' on' : '') + '"><button type="button" data-slot="' + id + '"><span class="ms">' + (on ? 'check_circle' : icon) + '</span>' + label + '</button>' +
+                (on ? '<input type="time" data-slot-time="' + id + '" value="' + slotTimes[id] + '" required>' : '') + '</div>';
+            })
+            .join('');
+          root.querySelectorAll('[data-slot]').forEach((b) => {
+            b.onclick = () => {
+              const id = b.dataset.slot;
+              touched = true;
+              chosen = chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id];
+              showSlots();
+            };
+          });
+          root.querySelectorAll('[data-slot-time]').forEach((inp) => {
+            inp.onchange = () => {
+              if (!inp.value) return;
+              touched = true;
+              slotTimes[inp.dataset.slotTime] = inp.value;
+              summary();
+            };
+          });
+          summary();
+        }
+        function showMeal() {
+          root.querySelectorAll('[data-meal]').forEach((x) => x.classList.toggle('active', x.dataset.meal === meal));
+        }
+        root.querySelectorAll('[data-meal]').forEach((b) => {
+          b.onclick = () => {
+            touched = true;
+            meal = meal === b.dataset.meal ? '' : b.dataset.meal;
+            showMeal();
+            summary();
+          };
+        });
+
+        // ---- trvanie
+        const showDays = () => {
+          const v = f.days.value.trim();
+          root.querySelectorAll('[data-days]').forEach((x) => x.classList.toggle('active', x.dataset.days === (v || '0')));
+          summary();
+        };
+        root.querySelectorAll('[data-days]').forEach((b) => {
+          b.onclick = () => {
+            f.days.value = b.dataset.days === '0' ? '' : b.dataset.days;
+            showDays();
+          };
+        });
+        f.days.oninput = showDays;
+        f.start.onchange = summary;
+
+        // ---- komu upozornenie
+        const showNotify = () => {
+          root.querySelectorAll('[data-notify]').forEach((x) => x.classList.toggle('active', x.dataset.notify === notify));
+          root.querySelector('#notifyHint').textContent = notify === 'me'
+            ? 'Pripomienka 🌿 príde len na tvoje zariadenia (' + FG.state.email + '), ostatní v rodine ju nedostanú.'
+            : 'Pripomienka 🌿 príde všetkým v rodine so zapnutými upozorneniami.';
+        };
+        root.querySelectorAll('[data-notify]').forEach((b) => {
+          b.onclick = () => {
+            notify = b.dataset.notify;
+            showNotify();
+          };
+        });
+
+        // ---- zhrnutie a upozornenia na kombinácie
+        function summary() {
+          const box = root.querySelector('#sum');
+          if (!box) return;
+          const t = times();
+          const conflicts = sel.name && t.length ? suppConflicts(m, sel.name, t, editing ? c.id : null) : [];
+          root.querySelector('#conflicts').innerHTML = conflicts.map((x) => '<div class="hint warn"><span class="ms">warning</span><div>' + x + '</div></div>').join('');
+          const start = f.start.value;
+          const n = parseInt(f.days.value, 10);
+          if (!start || !t.length) return (box.innerHTML = t.length ? '' : '<span class="ms">schedule</span><div>Vyber, kedy počas dňa – ráno, na obed, večer alebo pred spaním.</div>');
+          const fake = { startDate: start, endDate: n > 0 ? addDays(start, n - 1) : '', times: t };
+          const now = Date.now();
+          const upcoming = courseSlots(fake, start < today() ? today() : start, start < today() ? addDays(today(), 1) : addDays(start, 1)).find((ms) => ms > now);
+          box.innerHTML =
+            '<span class="ms">notifications_active</span><div>' +
+            '<b>' + esc(t.map((x) => dayPartOf(x) + ' ' + shortTime(x)).join(', ')) + '</b>' + (meal ? ' · ' + esc(MEAL_TEXT[meal]) : '') + '<br>' +
+            (upcoming ? 'Prvá pripomienka ' + esc(whenText(upcoming)) : 'Bez ďalšej dávky – skontroluj začiatok a počet dní') +
+            (fake.endDate ? ' · posledná ' + esc(dmy(fake.endDate)) : ' · do odvolania') +
+            '</div>';
+        }
+
+        showMed();
+        showSlots();
+        showMeal();
+        showDays();
+        showNotify();
+        if (!editing && sel.name) applyAdvice(false);
+
+        f.onsubmit = (e) => {
+          e.preventDefault();
+          if (!sel.name) return toast('Vyber doplnok.', true);
+          if (!chosen.length) return toast('Vyber, kedy počas dňa (ráno, na obed, večer …).', true);
+          const amount = f.amount.value.trim().replace(',', '.');
+          const n = f.days.value.trim();
+          if (n && !(Number(n) >= 1)) return toast('Počet dní zadaj ako číslo (alebo nechaj prázdne = do odvolania).', true);
+          act(
+            () => api('zdravko/saveCourse', m.id, {
+              id: editing ? c.id : null,
+              kind: 'supplement',
+              medicineName: sel.name,
+              dosage: amount ? amount + ' ' + f.unit.value : '',
+              times: times(),
+              meal,
+              notify,
+              startDate: f.start.value,
+              days: n ? Number(n) : null,
+              notes: f.notes.value,
+            }),
+            editing ? 'Doplnok uložený' : 'Doplnok spustený – pripomenieme ' + (notify === 'me' ? 'tebe' : 'celej rodine')
           ).then((res) => {
             if (!res || (S.view.name === 'member' && S.view.memberId === m.id && S.view.tab === 'meds')) return;
             go({ name: 'member', memberId: m.id, tab: 'meds' }, S.view.name === 'member');

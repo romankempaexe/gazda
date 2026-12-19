@@ -5,7 +5,7 @@
 // Stratégia: najprv sieť (aby sa nové verzie prejavili hneď), pri výpadku pamäť.
 // Volania /api/* sa neukladajú nikdy.
 
-const CACHE = 'family-grid-v25';
+const CACHE = 'family-grid-v26';
 const APPS = ['family', 'gazda', 'nakupy', 'zdravko', 'skladko', 'quickstash', 'financie', 'kontakty'];
 const SHELL = [
   '/',
@@ -29,6 +29,7 @@ const SHELL = [
   '/zdravko/drugs.js',
   '/zdravko/doctors.js',
   '/zdravko/fever.js',
+  '/zdravko/supplements.js',
   '/zdravko/zdravko.css',
   '/quickstash/',
   '/quickstash/app.js',

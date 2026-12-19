@@ -13,7 +13,8 @@ const LATE_MS = 6 * 3600000; // zmeškané o viac ako 6 h (výpadok) sa už nepr
 const GIVEN_MS = 3600000; // dávka zapísaná najviac hodinu pred časom – pripomienka netreba
 export const FOLLOWUP_MS = 30 * 60000; // nezapísaná dávka sa pripomína znova každú pol hodinu…
 export const FOLLOWUP_MAX = 6; // …najviac 6-krát (a nie po čase ďalšej dávky)
-export const SUPPLEMENT_FOLLOWUP_MAX = 2; // doplnok výživy netreba naháňať tak ako liek – len 2-krát
+export const SUPPLEMENT_FOLLOWUP_MAX = 2;
+export const SUPPLEMENT_ICON = '/icons/zdravko-doplnok/icon-192.png'; // doplnok výživy netreba naháňať tak ako liek – len 2-krát
 
 /** Vzťah k jedlu (doplnky výživy aj lieky): ako ho užiť. */
 export const MEALS = {
@@ -179,6 +180,7 @@ function supplementMessage(course, doseIso, followup) {
     body: lines.join('\n'),
     tag: 'course-' + course.id,
     app: 'zdravko',
+    icon: SUPPLEMENT_ICON, // zelená ikona – nepomýli sa s liekom
     url: '/zdravko/',
     urgency: 'high',
     ttl: LATE_MS / 1000,

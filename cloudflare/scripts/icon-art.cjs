@@ -48,6 +48,16 @@ const APPS = {
     stroke: 'M150 272 L212 272 L234 228 L264 322 L290 246 L306 272 L362 272',
     strokeWidth: 24,
   },
+  // Zdravko – doplnok výživy: rovnaké srdce, zelené (ikona upozornenia na dávku doplnku)
+  'zdravko-doplnok': {
+    bg: ['#6ee7b7', '#047857'],
+    mark: ['#10b981', '#047857'],
+    shadow: '#022c22',
+    shape: (w) =>
+      `<path d="M256 412 C116 322 92 238 134 184 C174 134 234 146 256 196 C278 146 338 134 378 184 C420 238 396 322 256 412 Z" fill="${w}" stroke="${w}" stroke-width="16" stroke-linejoin="round"/>`,
+    stroke: 'M150 272 L212 272 L234 228 L264 322 L290 246 L306 272 L362 272',
+    strokeWidth: 24,
+  },
   // Skládko: krabica s fajkou
   skladko: {
     bg: ['#fdba74', '#c2410c'],

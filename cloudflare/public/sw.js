@@ -5,7 +5,7 @@
 // Stratégia: najprv sieť (aby sa nové verzie prejavili hneď), pri výpadku pamäť.
 // Volania /api/* sa neukladajú nikdy.
 
-const CACHE = 'family-grid-v26';
+const CACHE = 'family-grid-v27';
 const APPS = ['family', 'gazda', 'nakupy', 'zdravko', 'skladko', 'quickstash', 'financie', 'kontakty'];
 const SHELL = [
   '/',
@@ -101,7 +101,8 @@ self.addEventListener('push', (event) => {
       body: data.body || '',
       tag: data.tag ? app + ':' + data.tag : undefined,
       renotify: Boolean(data.tag),
-      icon: '/icons/' + app + '/icon-192.png',
+      // vlastná ikona (napr. zelená pri doplnku výživy) – len z /icons/
+      icon: /^\/icons\/[a-z-]+\/icon-192\.png$/.test(data.icon || '') ? data.icon : '/icons/' + app + '/icon-192.png',
       badge: '/icons/' + app + '/badge-96.png',
       lang: 'sk',
       data: { url: data.url || (app === 'family' ? '/' : '/' + app + '/') },

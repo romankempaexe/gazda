@@ -410,6 +410,7 @@ test('doplnok výživy: text upozornenia', () => {
   };
   const msg = doseMessage(course, '2026-11-17T07:00:00.000Z'); // 8:00 v Bratislave
   assert.equal(msg.title, '🌿 Doplnok – Roman: DeVit Forte 1500 IU kvapky · 1 kvapka');
+  assert.equal(msg.icon, '/icons/zdravko-doplnok/icon-192.png');
   assert.equal(msg.body, ['Užiť: 1 kvapka – DeVit Forte 1500 IU kvapky', 'Kedy: ráno 08:00 · s jedlom'].join('\n'));
   const two = doseMessage({ ...course, times: JSON.stringify(['08:00', '19:00']), meal: 'empty' }, '2026-11-17T07:00:00.000Z', 1);
   assert.match(two.title, /^⏰ Ešte neužité \(1\/2\) – Roman/);

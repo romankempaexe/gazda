@@ -275,7 +275,7 @@ Google účet) a zmeny od druhého sa ukážu samé (`zdravko/getRev`).
   ktoré sa nemajú užívať naraz (železo s vápnikom / horčíkom / zinkom, probiotiká s antibiotikom). Formulár: časti dňa
   (ráno / na obed / večer / pred spaním, s časom), ako (nalačno / pred jedlom / s jedlom / po jedle), ako dlho (predvolene
   do odvolania) a **komu upozornenie** – doplnok predvolene **len mne** (`notify_to` = e-mail toho, kto ho uložil;
-  ostatní nedostanú ani oznámenie o novom doplnku). Pripomienka 🌿 „Doplnok – …“ s časťou dňa a jedlom, nezapísaná
+  ostatní nedostanú ani oznámenie o novom doplnku). Pripomienka 🌿 „Doplnok – …“ so zelenou ikonou (`public/icons/zdravko-doplnok/`), s časťou dňa a jedlom, nezapísaná
   sa pripomenie znova najviac 2-krát. Užité doplnky sa v Chorobe neukazujú. „Len mne“ sa dá nastaviť aj pri lieku.
   Stĺpce `kind`, `meal`, `notify_to` (migrácia 0026).
 - **Kalkulačka:** lieky na teplotu podľa tabuliek MUDr. Moravčíkovej

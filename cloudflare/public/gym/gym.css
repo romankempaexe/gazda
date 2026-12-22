@@ -407,3 +407,15 @@ body.with-tabs:has(.gym-rest) main {
 .gym-hist-ex span {
   display: block;
 }
+
+.gym-ex-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+}
+.gym-random {
+  width: 100%;
+  justify-content: center;
+  margin-bottom: 12px;
+}

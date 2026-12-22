@@ -101,11 +101,19 @@ test('tréning cez AI: zápis sérií, história, neopakovanie, výmena cviku', 
     d = await gym.swapExercise(d.open.id, first, options[0]);
     assert.equal(d.open.exercises[0].id, options[0]);
 
+    // rozcvičený cvik: odcvičené série ostanú, nový dostane zvyšné
+    const chest = d.open.exercises[2];
+    await gym.saveProgress(d.open.id, { [chest.id]: chest.log.map((s, i) => ({ done: i === 0, w: 20, r: 10 })) });
+    const other2 = (await gym.swapOptions(d.open.id, chest.id))[0];
+    d = await gym.swapExercise(d.open.id, chest.id, other2);
+    assert.deepEqual(d.open.exercises.slice(2, 4).map((e) => [e.id, e.log.map((s) => s.done)]), [[chest.id, [true]], [other2, chest.log.slice(1).map(() => false)]]);
+    await gym.saveProgress(d.open.id, { [chest.id]: [{ done: false, w: null, r: null }] });
+
     // bez odcvičenej série sa neukončí
     await assert.rejects(gym.finish(d.open.id, {}), /aspoň jednu/);
     const logs = Object.fromEntries(d.open.exercises.map((e) => [e.id, e.log.map(() => ({ done: true, w: '22.5', r: 10 }))]));
     await gym.saveProgress(d.open.id, logs);
-    await assert.rejects(gym.swapExercise(d.open.id, d.open.exercises[1].id, (await gym.swapOptions(d.open.id, d.open.exercises[1].id))[0]), /nezačatý/);
+    await assert.rejects(gym.swapExercise(d.open.id, d.open.exercises[1].id, (await gym.swapOptions(d.open.id, d.open.exercises[1].id))[0]), /celý odcvičený/);
     assert.deepEqual((await u.api.getFamily()).overview.gym, { doneToday: false, week: 0, ready: true });
     d = await gym.finish(d.open.id, logs);
     assert.equal(d.open, null);

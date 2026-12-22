@@ -336,7 +336,11 @@ async function swapPool(c, workoutId, exerciseId) {
   if (index < 0) throw new AppError('Cvik v tréningu nie je.', 404);
   const blocked = blockedIds(await trainedDays(c, w.id), c.today);
   const inPlan = new Set(w.exercises.map((e) => e.id));
-  const pool = poolFor(EXERCISE[exerciseId].slot, w.settings).filter((e) => !blocked.has(e.id) && !inPlan.has(e.id));
+  // ručne si človek smie vybrať aj náročnejší cvik; tie na jeho úroveň sú prvé
+  const harder = (e) => e.level > w.settings.level;
+  const pool = poolFor(EXERCISE[exerciseId].slot, { ...w.settings, level: 3 })
+    .filter((e) => !blocked.has(e.id) && !inPlan.has(e.id))
+    .sort((a, b) => harder(a) - harder(b));
   return { w, index, pool };
 }
 
@@ -345,13 +349,20 @@ export async function swapOptions(c, workoutId, exerciseId) {
   return (await swapPool(c, workoutId, exerciseId)).pool.map((e) => e.id);
 }
 
+/** Vymení cvik. Už odcvičené série ostanú zapísané pri pôvodnom cviku a nový dostane zvyšné. */
 export async function swapExercise(c, workoutId, exerciseId, newId) {
   const { w, index, pool } = await swapPool(c, workoutId, exerciseId);
   const e = pool.find((x) => x.id === newId);
   if (!e) throw new AppError('Tento cvik sa teraz nedá vybrať.');
-  if (w.exercises[index].log.some((s) => s.done)) throw new AppError('Cvik už máš rozcvičený – vymeniť sa dá len nezačatý.');
   const old = w.exercises[index];
-  w.exercises[index] = toPlanItem(e, w.settings, { sets: old.sets, rest: old.rest });
+  const done = old.log.filter((s) => s.done);
+  const left = old.log.length - done.length;
+  if (!left) throw new AppError('Tento cvik už máš celý odcvičený.');
+  const item = toPlanItem(e, w.settings, { rest: old.rest });
+  item.sets = left;
+  item.log = Array.from({ length: left }, () => ({ done: false, w: null, r: null }));
+  if (done.length) w.exercises.splice(index, 1, { ...old, sets: done.length, log: done }, item);
+  else w.exercises[index] = item;
   await store(c, w).run();
   return getData(c);
 }

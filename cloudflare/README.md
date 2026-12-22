@@ -229,8 +229,8 @@ rodina ich nevidí.
 - **AI:** Workers AI (rovnaký model a spoločný denný limit ako letáky a Zdravko) vyberie cviky, série, opakovania
   a pauzy. Server odpoveď skontroluje a chýbajúce skupiny doplní; keď AI nie je dostupná, zostaví sa plán
   náhodne a appka to napíše.
-- **Cvičenie:** odškrtávanie sérií s váhou a opakovaniami, časovač pauzy, posledné váhy z histórie, výmena cviku za iný
-  na tú istú skupinu. Série sa ukladajú najprv do telefónu (`gym.pending`), na server sa pošlú, keď je signál.
+- **Cvičenie:** odškrtávanie sérií s váhou a opakovaniami, časovač pauzy, posledné váhy z histórie, výmena konkrétneho cviku za iný
+  na tú istú skupinu (aj uprostred cviku – odcvičené série ostanú, nový cvik dostane zvyšné). Série sa ukladajú najprv do telefónu (`gym.pending`), na server sa pošlú, keď je signál.
 - **Databáza cvikov** (`public/gym/exercises.js`, 107 cvikov so slovenským postupom): ilustrácie začiatku a konca pohybu,
   ktoré sa prelínajú ako animácia, a zoznam cvikov sú z [RepDB](https://repdb.co) – **Exercise data by
   [RepDB (repdb.co)](https://repdb.co)**. Licencia dovoľuje použitie v aplikácii s týmto odkazom; ilustrácie sa nesmú

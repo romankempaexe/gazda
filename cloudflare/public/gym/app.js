@@ -267,7 +267,7 @@ function exerciseHtml(item, i) {
     '<div class="gym-ex-head"><button type="button" class="gym-thumb" data-detail="' + e.id + '" title="Ako na to">' + motionHtml(e) + '</button>' +
     '<button type="button" class="gym-ex-name" data-detail="' + e.id + '"><small>' + esc(SLOTS[e.slot]) + '</small><b>' + esc(e.name) + '</b>' +
     '<span class="muted">' + item.log.length + ' × ' + repsText(e, item.reps) + ' · pauza ' + item.rest + ' s</span></button>' +
-    '<button type="button" class="icon-btn" data-swap="' + e.id + '" title="Vymeniť cvik"><span class="ms">swap_horiz</span></button></div>' +
+    '</div>' +
     (last ? '<div class="gym-last muted">Naposledy: ' + esc(setsText(e, last.log)) + '</div>' : '') +
     '<div class="gym-sets">' +
     item.log
@@ -284,7 +284,8 @@ function exerciseHtml(item, i) {
         );
       })
       .join('') +
-    '</div></section>'
+    '</div><div class="gym-ex-actions"><button type="button" class="btn small text" data-detail="' + e.id + '"><span class="ms">play_circle</span>Ako na to</button>' +
+    '<button type="button" class="btn small tonal" data-swap="' + e.id + '"><span class="ms">swap_horiz</span>Vymeniť cvik</button></div></section>'
   );
 }
 
@@ -336,6 +337,7 @@ function updateProgress() {
   const done = doneSets(w);
   const all = allSets(w);
   $('bar').style.width = (100 * done) / all + '%';
+  $('view').querySelectorAll('[data-swap]').forEach((b) => b.classList.toggle('hidden', !canSwap(b.dataset.swap)));
   $('count').textContent = done === all ? 'Všetko hotové, výborne!' : 'Série: ' + done + ' z ' + all;
   $('finish').classList.toggle('tonal', done < all);
   $('view').querySelectorAll('.gym-ex').forEach((card) => card.classList.toggle('complete', w.exercises[Number(card.dataset.ex)].log.every((s) => s.done)));
@@ -352,9 +354,15 @@ async function finish() {
   }
 }
 
+/** Vymeniť sa dá cvik z dnešného plánu, kým nemá odcvičené všetky série. */
+function canSwap(id) {
+  const item = S.tab === 'today' && S.data.open && S.data.open.exercises.find((e) => e.id === id);
+  return Boolean(item && item.log.some((s) => !s.done));
+}
+
 async function swap(id) {
   const w = S.data.open;
-  if (w.exercises.find((e) => e.id === id).log.some((s) => s.done)) return toast('Vymeniť sa dá len nezačatý cvik.', true);
+  const started = w.exercises.find((e) => e.id === id).log.some((s) => s.done);
   let ids;
   try {
     await flush();
@@ -362,12 +370,16 @@ async function swap(id) {
   } catch (err) {
     return showError(err);
   }
+  const fit = ids.filter((x) => EXERCISE[x].level <= w.settings.level);
+  const random = (fit.length ? fit : ids)[Math.floor(Math.random() * (fit.length || ids.length))];
   if (!ids.length) return toast('Na túto skupinu teraz nie je iný cvik mimo nedávno cvičených.', true);
   openModal(
-    '<h2>Vymeniť cvik</h2><div class="subtitle">' + esc(EXERCISE[id].name) + ' → iný cvik na: ' + esc(SLOTS[EXERCISE[id].slot].toLowerCase()) + '</div>' +
+    '<h2>Vymeniť cvik</h2><div class="subtitle">' + esc(EXERCISE[id].name) + ' → iný cvik na: ' + esc(SLOTS[EXERCISE[id].slot].toLowerCase()) + '.' + (started ? ' Odcvičené série ostanú zapísané, nový cvik dostane zvyšné.' : '') + '</div>' +
+      '<button type="button" class="btn tonal gym-random" data-pick="' + random + '"><span class="ms">auto_awesome</span>Vyber za mňa</button>' +
       '<div class="gym-list">' + ids.map((x) => rowHtml(EXERCISE[x], 'pick')).join('') + '</div>' +
       '<div class="actions"><button type="button" class="btn text" id="cancel">Zrušiť</button></div>',
     (root) => {
+      root.scrollTop = $('modal').scrollTop = 0; // z detailu cviku mohlo ostať okno odrolované
       root.querySelector('#cancel').onclick = () => closeModal();
       root.querySelectorAll('[data-pick]').forEach((b) => {
         b.onclick = () => {
@@ -446,10 +458,18 @@ function showExercise(id) {
           '<p class="gym-credit">' + (VIDEO_NOTE[id] ? esc(VIDEO_NOTE[id]) + ' ' : '') + 'Video: ' + VIDEO_CREDIT.author + ', <a href="' + VIDEO_CREDIT.source + '" target="_blank" rel="noopener">wger.de</a>, ' +
           '<a href="' + VIDEO_CREDIT.licenseUrl + '" target="_blank" rel="noopener">' + VIDEO_CREDIT.license + '</a>, skrátené a zmenšené.</p></div>'
         : '') +
-      '<div class="actions"><a class="btn tonal" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=' + encodeURIComponent(e.en + ' proper form') + '"><span class="ms">smart_display</span>Videá na YouTube</a>' +
+      '<div class="actions"><a class="btn tonal" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=' + encodeURIComponent(e.en + ' proper form') + '"><span class="ms">smart_display</span>YouTube</a>' +
+      (canSwap(id) ? '<button type="button" class="btn tonal" id="swapThis"><span class="ms">swap_horiz</span>Vymeniť</button>' : '') +
       '<button type="button" class="btn" id="ok">Zavrieť</button></div>',
     async (root) => {
       root.querySelector('#ok').onclick = () => closeModal();
+      const swapBtn = root.querySelector('#swapThis');
+      if (swapBtn) {
+        swapBtn.onclick = () => {
+          closeModal(true);
+          swap(id);
+        };
+      }
       const video = root.querySelector('#video');
       if (!video) return;
       try {

@@ -140,8 +140,24 @@ lying-leg-raise|Lying Leg Raise|Zdvíhanie nôh ležmo|body|2||Ľahni si na chrb
 reverse-crunches|Reverse Crunches|Obrátené skracovačky|body|1||Ľahni si, kolená drž v pravom uhle.;Zdvihni boky a pritiahni kolená k hrudníku.;Pomaly spúšťaj.|Nešvihaj nohami.`,
 };
 
-/** Skutočné videá prevedenia z wger.de (voľná licencia Creative Commons): id cviku → { src, author, license }. */
-export const VIDEOS = {};
+/**
+ * Cviky so skutočným videom z posilňovne (public/gym/video/<id>.mp4). Videá: Goulart, wger.de, licencia CC BY-SA 4.0,
+ * skrátené na 10 s, zmenšené a bez zvuku. Pri každom je overené, že ukazuje práve tento cvik.
+ */
+export const VIDEO_CREDIT = { author: 'Goulart', source: 'https://wger.de', license: 'CC BY-SA 4.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/' };
+export const VIDEOS = new Set(
+  `
+  assisted-pull-ups barbell-curl barbell-row bench-press bent-over-db-row bicep-curl bulgarian-split-squat cable-curl
+  cable-fly cable-overhead-tricep-extension chest-supported-machine-row db-bench-press db-fly db-lunge deadlift dips
+  dumbbell-front-raise dumbbell-romanian-deadlift face-pull front-squat hack-squat hammer-curl hip-thrust
+  incline-db-press lat-pulldown lateral-raise leg-curl leg-press machine-reverse-fly machine-shoulder-press ohp
+  overhead-tricep-extension rear-delt-fly seated-cable-row seated-calf-raise seated-db-press seated-leg-curl
+  single-arm-db-row skull-crusher smith-machine-squat squat standing-calf-raise straight-arm-pulldown tricep-kickback
+  tricep-pushdown
+`.trim().split(/\s+/)
+);
+/** Čím sa video líši od popisu. */
+export const VIDEO_NOTE = { 'rear-delt-fly': 'Na videu je variant v sede.' };
 
 export const EXERCISES = Object.entries(DATA).flatMap(([slot, text]) =>
   text

@@ -5,7 +5,7 @@
 // Pohyb cviku je prelínanie dvoch ilustrácií (začiatok a koniec), k tomu video na ukážku techniky.
 // Odškrtnuté série sa ukladajú najprv do telefónu, takže sa dá cvičiť aj bez signálu.
 
-import { EQUIPMENT, EXERCISE, EXERCISES, SLOTS, VIDEOS, imagesOf } from './exercises.js';
+import { EQUIPMENT, EXERCISE, EXERCISES, SLOTS, VIDEOS, VIDEO_CREDIT, VIDEO_NOTE, imagesOf } from './exercises.js';
 
 const { $, esc, api, apiQuiet, toast, showError, openModal, closeModal, modalOpen, confirmDialog, readJson, writeStore } = window.FG;
 
@@ -432,7 +432,8 @@ function showRest() {
 
 function showExercise(id) {
   const e = EXERCISE[id];
-  const v = VIDEOS[id];
+  const hasVideo = VIDEOS.has(id);
+  let videoUrl = '';
   const last = lastLog(id);
   openModal(
     '<h2>' + esc(e.name) + '</h2><div class="subtitle">' + esc(SLOTS[e.slot]) + ' · ' + esc(e.en) + '</div>' +
@@ -440,21 +441,38 @@ function showExercise(id) {
       '<ol class="gym-steps">' + e.steps.map((s) => '<li>' + esc(s) + '</li>').join('') + '</ol>' +
       '<div class="gym-warn"><span class="ms">warning</span><span>' + esc(e.tip) + '</span></div>' +
       (last ? '<p class="muted">Naposledy ' + esc(fmtDay(last.day)) + ': ' + esc(setsText(e, last.log)) + '</p>' : '') +
-      (v
-        ? '<video class="gym-video" src="' + esc(v.src) + '" controls muted loop playsinline preload="none"></video>' +
-          '<p class="gym-credit">Video: ' + esc(v.author) + ', <a href="https://wger.de" target="_blank" rel="noopener">wger.de</a>, licencia ' + esc(v.license) + '</p>'
+      (hasVideo
+        ? '<div id="videoBox"><video class="gym-video" id="video" controls muted loop playsinline aria-label="Video: ' + esc(e.name) + '"></video>' +
+          '<p class="gym-credit">' + (VIDEO_NOTE[id] ? esc(VIDEO_NOTE[id]) + ' ' : '') + 'Video: ' + VIDEO_CREDIT.author + ', <a href="' + VIDEO_CREDIT.source + '" target="_blank" rel="noopener">wger.de</a>, ' +
+          '<a href="' + VIDEO_CREDIT.licenseUrl + '" target="_blank" rel="noopener">' + VIDEO_CREDIT.license + '</a>, skrátené a zmenšené.</p></div>'
         : '') +
       '<div class="actions"><a class="btn tonal" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=' + encodeURIComponent(e.en + ' proper form') + '"><span class="ms">smart_display</span>Videá na YouTube</a>' +
       '<button type="button" class="btn" id="ok">Zavrieť</button></div>',
-    (root) => (root.querySelector('#ok').onclick = () => closeModal()),
-    { focus: false }
+    async (root) => {
+      root.querySelector('#ok').onclick = () => closeModal();
+      const video = root.querySelector('#video');
+      if (!video) return;
+      try {
+        // celé naraz (~400 kB): iPhone nechce video zo servera bez „Range“ a takto ostane aj v pamäti pre cvičenie bez signálu
+        const res = await fetch('/gym/video/' + id + '.mp4');
+        if (!res.ok) throw new Error('Video ' + res.status);
+        const blob = await res.blob();
+        if (!video.isConnected) return;
+        videoUrl = URL.createObjectURL(blob);
+        video.src = videoUrl;
+        if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) video.play().catch(() => {});
+      } catch (err) {
+        if (video.isConnected) root.querySelector('#videoBox').innerHTML = '<p class="gym-credit">Video sa bez internetu nedá načítať.</p>';
+      }
+    },
+    { focus: false, onClose: () => videoUrl && URL.revokeObjectURL(videoUrl) }
   );
 }
 
 function rowHtml(e, attr) {
   return (
     '<button type="button" class="gym-row" data-' + attr + '="' + e.id + '"><span class="gym-thumb">' + motionHtml(e) + '</span>' +
-    '<span class="gym-row-text"><b>' + esc(e.name) + '</b><small class="muted">' + esc(EQUIPMENT_SHORT[e.equip]) + ' · ' + LEVELS[e.level].toLowerCase() + '</small></span></button>'
+    '<span class="gym-row-text"><b>' + esc(e.name) + '</b><small class="muted">' + esc(EQUIPMENT_SHORT[e.equip]) + ' · ' + LEVELS[e.level].toLowerCase() + (VIDEOS.has(e.id) ? ' · video' : '') + '</small></span></button>'
   );
 }
 const EQUIPMENT_SHORT = { gym: 'gym', dumbbell: 'jednoručky', body: 'vlastná váha' };

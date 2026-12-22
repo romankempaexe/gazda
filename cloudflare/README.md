@@ -234,7 +234,9 @@ rodina ich nevidí.
 - **Databáza cvikov** (`public/gym/exercises.js`, 107 cvikov so slovenským postupom): ilustrácie začiatku a konca pohybu,
   ktoré sa prelínajú ako animácia, a zoznam cvikov sú z [RepDB](https://repdb.co) – **Exercise data by
   [RepDB (repdb.co)](https://repdb.co)**. Licencia dovoľuje použitie v aplikácii s týmto odkazom; ilustrácie sa nesmú
-  šíriť ako samostatná databáza ani použiť ako vstup pre generatívnu AI. Pri cviku je aj odkaz na videá na YouTube.
+  šíriť ako samostatná databáza ani použiť ako vstup pre generatívnu AI. Ku každému cviku je aj odkaz na videá na YouTube.
+- **Videá** (`public/gym/video/`, 45 cvikov): skutočné prevedenie v posilňovni, autor Goulart, z [wger.de](https://wger.de),
+  licencia [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); skrátené na 10 s, zmenšené a bez zvuku.
 - Tabuľky `gym_workouts` a `gym_prefs` (migrácia 0027), funkcie `POST /api/gym/<funkcia>` v `src/gym/api.js` (`getData`,
   `generate`, `saveProgress`, `finish`, `deleteWorkout`, `swapOptions`, `swapExercise`).
 

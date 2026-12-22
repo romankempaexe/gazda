@@ -299,7 +299,7 @@ body.with-tabs:has(.gym-rest) main {
 .gym-video {
   display: block;
   width: 100%;
-  max-height: 60vh;
+  aspect-ratio: 16 / 9;
   border-radius: 14px;
   background: #000;
 }

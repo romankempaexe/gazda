@@ -2,7 +2,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { setup } from './helpers.js';
-import { EXERCISE, EXERCISES, SLOTS, imagesOf } from '../public/gym/exercises.js';
+import { EXERCISE, EXERCISES, SLOTS, VIDEOS, imagesOf } from '../public/gym/exercises.js';
 import { blockedIds, buildPlan, candidatesBySlot, cleanSettings, poolFor } from '../src/gym/api.js';
 
 let t;
@@ -33,6 +33,7 @@ test('databáza cvikov: úplné údaje, jedinečné id a obrázky na disku', () 
     assert.ok(['gym', 'dumbbell', 'body'].includes(e.equip) && [1, 2, 3].includes(e.level), e.id);
     for (const src of imagesOf(e)) assert.ok(existsSync(new URL('../public' + src, import.meta.url)), src);
   }
+  for (const id of VIDEOS) assert.ok(EXERCISE[id] && existsSync(new URL('../public/gym/video/' + id + '.mp4', import.meta.url)), id);
 });
 
 test('60 dní po sebe: každý deň celé telo a nikdy cvik zo včerajška (všetky nastavenia)', () => {

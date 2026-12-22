@@ -1,6 +1,6 @@
 /**
  * Family Grid na Cloudflare Workers: rozcestník (/) a podaplikácie Gazda (/gazda/), Nákupy (/nakupy/),
- * Zdravko (/zdravko/), Skládko (/skladko/), QuickStash (/quickstash/), Financie (/financie/) a Kontakty (/kontakty/) – jedno prihlásenie,
+ * Zdravko (/zdravko/), Skládko (/skladko/), QuickStash (/quickstash/), Financie (/financie/), Kontakty (/kontakty/) a GYM (/gym/) – jedno prihlásenie,
  * jedna databáza.
  *
  * Statické súbory (public/) obsluhuje Cloudflare priamo, sem prichádzajú len
@@ -34,6 +34,7 @@ import * as quickstash from './quickstash/api.js';
 import * as quickstashLock from './quickstash/lock.js';
 import * as financie from './financie/api.js';
 import * as kontakty from './kontakty/api.js';
+import * as gym from './gym/api.js';
 import { analyzeLeafletPage, getLeaflet, getOffers, identifyLeafletProduct, getLeaflets, leafletImage, parseShoppingText } from './leaflets.js';
 
 // Funkcie, ktoré smie prehliadač volať (všetky vyžadujú prihlásenie).
@@ -157,6 +158,14 @@ const METHODS = {
   'kontakty/saveContact': kontakty.saveContact,
   'kontakty/deleteContact': kontakty.deleteContact,
   'kontakty/setFavorite': kontakty.setFavorite,
+  // GYM (tréningy na celé telo cez AI)
+  'gym/getData': gym.getData,
+  'gym/generate': gym.generate,
+  'gym/saveProgress': gym.saveProgress,
+  'gym/finish': gym.finish,
+  'gym/deleteWorkout': gym.deleteWorkout,
+  'gym/swapOptions': gym.swapOptions,
+  'gym/swapExercise': gym.swapExercise,
 };
 
 // Väčšie telo požiadavky: fotky položiek (zmenšené v prehliadači), import zálohy QuickStashu a Excelu Financií.
@@ -283,7 +292,7 @@ async function context(request, env, url, ctx) {
     // Upozornenia sa posielajú až po odoslaní odpovede (nezdržia aplikáciu).
     waitUntil: ctx && ctx.waitUntil ? ctx.waitUntil.bind(ctx) : null,
     fetch: env.TEST_FETCH, // v testoch náhrada za Lidl; inak globálny fetch
-    ai: env.TEST_AI || env.AI, // Workers AI (letáky, rozbor lekárskych správ)
+    ai: env.TEST_AI || env.AI, // Workers AI (letáky, rozbor lekárskych správ, tréningy)
     env, // tajné kľúče (napr. servisné účty Firebase na prenos zo starých aplikácií)
   };
 }
@@ -311,7 +320,7 @@ function manifest() {
     id: '/',
     name: 'Family Grid',
     short_name: 'Family Grid',
-    description: 'Rodinné aplikácie na jednom mieste – Gazda, Nákupy, Zdravko, Skládko, QuickStash, Financie a Kontakty',
+    description: 'Rodinné aplikácie na jednom mieste – Gazda, Nákupy, Zdravko, Skládko, QuickStash, Financie, Kontakty a GYM',
     lang: 'sk',
     start_url: '/',
     scope: '/',
@@ -332,6 +341,7 @@ function manifest() {
       { name: 'QuickStash', short_name: 'QuickStash', url: '/quickstash/', icons: icon('quickstash') },
       { name: 'Financie', short_name: 'Financie', url: '/financie/', icons: icon('financie') },
       { name: 'Kontakty', short_name: 'Kontakty', url: '/kontakty/', icons: icon('kontakty') },
+      { name: 'GYM', short_name: 'GYM', url: '/gym/', icons: icon('gym') },
     ],
   };
   return new Response(JSON.stringify(body), {

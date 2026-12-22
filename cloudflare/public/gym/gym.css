@@ -1,0 +1,409 @@
+/* GYM – tréning na celé telo. */
+
+.gym-setup h2,
+.gym-head h2 {
+  margin: 0;
+  font-size: 20px;
+  letter-spacing: -0.01em;
+}
+#view > .card.gym-setup,
+#view > .card.gym-head,
+#view > .card.gym-ex,
+#view > .card.gym-hist {
+  display: block;
+  padding: 16px;
+  margin-bottom: 12px;
+}
+.gym-setup > p {
+  margin: 4px 0 16px;
+}
+.gym-generate,
+.gym-finish {
+  width: 100%;
+  justify-content: center;
+}
+.gym-finish {
+  margin: 4px 0 24px;
+}
+#view > .card.gym-done {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+}
+.gym-done > .ms {
+  color: #16a34a;
+  font-size: 28px;
+}
+.gym-wait .ms {
+  animation: gym-pulse 1.4s ease-in-out infinite;
+}
+@keyframes gym-pulse {
+  50% { opacity: 0.35; }
+}
+
+.gym-title {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.gym-note {
+  margin: 10px 0 0;
+  line-height: 1.45;
+}
+.gym-note.warn {
+  color: var(--primary-strong);
+}
+.gym-bar {
+  height: 8px;
+  margin-top: 14px;
+  border-radius: 99px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.gym-bar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: inherit;
+  background: var(--primary);
+  transition: width 0.25s ease;
+}
+.gym-count {
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.gym-tip {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 13px;
+  margin: 0 4px 12px;
+}
+.gym-tip .ms {
+  font-size: 18px;
+}
+
+/* Pohyb cviku: druhá ilustrácia sa prelína cez prvú. */
+.gym-motion {
+  display: block;
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #d9f1fc; /* pozadie ilustrácií, aj v tmavom režime */
+}
+.gym-motion img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.gym-motion.moves img + img {
+  animation: gym-move 2.6s ease-in-out infinite;
+}
+@keyframes gym-move {
+  0%, 28% { opacity: 0; }
+  46%, 78% { opacity: 1; }
+  96%, 100% { opacity: 0; }
+}
+.gym-motion.big {
+  width: min(100%, 340px);
+  margin: 0 auto 14px;
+  border-radius: 18px;
+}
+/* Bez animácií (nastavenie telefónu): začiatok a koniec vedľa seba. */
+@media (prefers-reduced-motion: reduce) {
+  .gym-motion.moves img + img { animation: none; opacity: 0; }
+  .gym-motion.big.moves { width: 100%; aspect-ratio: 2; }
+  .gym-motion.big.moves img { width: 50%; }
+  .gym-motion.big.moves img + img { left: 50%; opacity: 1; }
+  .gym-wait .ms { animation: none; }
+}
+
+.gym-ex-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.gym-thumb {
+  flex: 0 0 76px;
+  width: 76px;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+.gym-ex-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.gym-ex-name small {
+  color: var(--primary-strong);
+  font-weight: 600;
+  font-size: 12px;
+}
+.gym-ex-name b {
+  line-height: 1.25;
+}
+.gym-ex-name span,
+.gym-last {
+  font-size: 13px;
+}
+.gym-last {
+  margin-top: 10px;
+}
+.gym-ex.complete .gym-ex-name b::after {
+  content: ' ✓';
+  color: #16a34a;
+}
+
+.gym-sets {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+}
+.gym-set {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 4px 12px;
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+.gym-set.done {
+  background: color-mix(in srgb, #16a34a 16%, var(--surface));
+}
+.gym-set .n {
+  width: 16px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.gym-set label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.gym-set input {
+  width: 100%;
+  min-width: 0;
+  max-width: 76px;
+  height: 40px;
+  padding: 0 6px;
+  text-align: center;
+  font: inherit;
+  font-size: 16px; /* menšie písmo by iPhone pri písaní priblížil */
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.gym-set input::placeholder {
+  color: var(--muted);
+  opacity: 0.7;
+  font-weight: 500;
+}
+.gym-set input:focus-visible,
+.gym-check:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+.gym-check {
+  flex: 0 0 48px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid color-mix(in srgb, var(--muted) 45%, transparent);
+  border-radius: 12px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.gym-set.done .gym-check {
+  background: #15803d;
+  border-color: #15803d;
+  color: #fff;
+}
+
+.gym-rest {
+  position: fixed;
+  left: 50%;
+  bottom: 92px;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 8px 16px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-lg);
+  white-space: nowrap;
+}
+.gym-rest > .ms {
+  color: var(--primary);
+}
+.gym-rest b {
+  min-width: 44px;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+body.with-tabs:has(.gym-rest) main {
+  padding-bottom: 170px;
+}
+
+.gym-steps {
+  margin: 0 0 12px;
+  padding-left: 22px;
+  line-height: 1.5;
+}
+.gym-steps li + li {
+  margin-top: 4px;
+}
+.gym-warn {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  background: var(--primary-soft);
+  line-height: 1.4;
+}
+.gym-warn .ms {
+  font-size: 20px;
+  color: var(--primary-strong);
+}
+.gym-video {
+  display: block;
+  width: 100%;
+  max-height: 60vh;
+  border-radius: 14px;
+  background: #000;
+}
+.gym-credit {
+  margin: 8px 0 14px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.gym-credit a {
+  color: inherit;
+}
+.actions a.btn {
+  text-decoration: none;
+}
+
+#view .gym-filter {
+  margin-bottom: 12px;
+}
+.gym-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.gym-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.gym-row .gym-thumb {
+  flex-basis: 64px;
+  width: 64px;
+}
+.gym-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.gym-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.gym-stats .card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 14px;
+  margin: 0;
+}
+.gym-stats b {
+  font-size: 26px;
+}
+.gym-stats span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.gym-hist summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+}
+.gym-hist summary::-webkit-details-marker {
+  display: none;
+}
+.gym-hist summary small {
+  display: block;
+  margin-top: 2px;
+}
+.gym-hist[open] summary .ms {
+  transform: rotate(180deg);
+}
+.gym-hist[open] summary {
+  margin-bottom: 8px;
+}
+.gym-hist-ex {
+  display: block;
+  width: 100%;
+  padding: 8px 0;
+  border: none;
+  border-top: 1px solid var(--border);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.gym-hist-ex b,
+.gym-hist-ex span {
+  display: block;
+}

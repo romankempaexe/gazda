@@ -50,7 +50,21 @@
   --bg: #faf4f4;
 }
 
+:root[data-app='gym'] {
+  --primary: #a16207;
+  --primary-strong: #854d0e;
+  --primary-soft: #fef3c7;
+  --primary-gradient: linear-gradient(135deg, #c98a0b 0%, #854d0e 100%);
+  --bg: #f8f6f0;
+}
+
 @media (prefers-color-scheme: dark) {
+  :root[data-app='gym']:not([data-theme='light']) {
+    --primary: #eab308;
+    --primary-strong: #facc15;
+    --primary-soft: rgba(234, 179, 8, 0.16);
+    --bg: #100e08;
+  }
   :root[data-app='kontakty']:not([data-theme='light']) {
     --primary: #f87171;
     --primary-strong: #fca5a5;
@@ -93,6 +107,12 @@
     --primary-soft: rgba(167, 139, 250, 0.16);
     --bg: #0e0c12;
   }
+}
+:root[data-app='gym'][data-theme='dark'] {
+  --primary: #eab308;
+  --primary-strong: #facc15;
+  --primary-soft: rgba(234, 179, 8, 0.16);
+  --bg: #100e08;
 }
 :root[data-app='family'][data-theme='dark'] {
   --primary: #818cf8;
@@ -245,6 +265,7 @@
 .fg-tile[data-app='quickstash'] .info { color: #0f766e; }
 .fg-tile[data-app='financie'] .info { color: #6d28d9; }
 .fg-tile[data-app='kontakty'] .info { color: #b91c1c; }
+.fg-tile[data-app='gym'] .info { color: #a16207; }
 .fg-tile .info.warn { color: var(--accent); }
 
 /* Tiene tlačidiel vo farbe podaplikácie (app.css ich má zelené). */

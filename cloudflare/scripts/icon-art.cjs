@@ -103,6 +103,19 @@ const APPS = {
     fill:
       'M214 176 c10 -6 22 -3 28 7 l18 30 c6 10 3 22 -6 29 l-14 10 c8 22 26 40 48 50 l11 -14 c7 -9 19 -12 29 -6 l30 18 c10 6 13 18 7 28 l-10 17 c-8 13 -24 20 -40 16 c-64 -16 -114 -66 -130 -130 c-4 -16 3 -32 16 -40 Z',
   },
+  // GYM: jednoručná činka s bleskom
+  gym: {
+    bg: ['#fcd34d', '#854d0e'],
+    mark: ['#eab308', '#854d0e'],
+    shadow: '#422006',
+    shape: (w) =>
+      `<rect x="84" y="216" width="40" height="80" rx="16" fill="${w}" opacity=".6"/>` +
+      `<rect x="388" y="216" width="40" height="80" rx="16" fill="${w}" opacity=".6"/>` +
+      `<rect x="116" y="150" width="76" height="212" rx="28" fill="${w}"/>` +
+      `<rect x="320" y="150" width="76" height="212" rx="28" fill="${w}"/>` +
+      `<rect x="180" y="206" width="152" height="100" rx="22" fill="${w}"/>`,
+    fill: 'M272 214 L222 264 L252 264 L240 298 L290 248 L260 248 Z',
+  },
 };
 
 function art({ app = 'gazda', scale = 1, background = 'rounded', mono = false } = {}) {

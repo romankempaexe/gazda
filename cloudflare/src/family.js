@@ -5,7 +5,7 @@
 import { getHouseholds } from './api.js';
 import { ALL, AppError, requireText } from './domain.js';
 
-export const APPS = ['gazda', 'nakupy', 'zdravko', 'skladko', 'quickstash', 'financie', 'kontakty'];
+export const APPS = ['gazda', 'nakupy', 'zdravko', 'skladko', 'quickstash', 'financie', 'kontakty', 'gym'];
 
 /** Člen rodiny (domácnosti)? Inak chyba 403. Spoločné pre Zdravka, Skládko, QuickStash a Financie. */
 export async function requireFamilyMember(c, householdId) {
@@ -20,7 +20,7 @@ export async function requireFamilyMember(c, householdId) {
 /** Údaje pre rozcestník: používateľ, rodiny, posledná podaplikácia a prehľad dlaždíc. */
 export async function getFamily(c) {
   const res = await getHouseholds(c);
-  const [user, gazda, skladko, zdravko, quickstash, financie, nakupy, kontakty] = await c.db.batch([
+  const [user, gazda, skladko, zdravko, quickstash, financie, nakupy, kontakty, gym] = await c.db.batch([
     c.db.prepare('SELECT last_app, last_household_id FROM users WHERE email = ?').bind(c.email),
     // Gazda: moje domáce práce (aj spoločné) na dnes a po termíne – ako „Môj rozpis“ (nákupy sú v Nákupoch).
     c.db
@@ -88,6 +88,15 @@ export async function getFamily(c) {
            (SELECT household_id FROM members WHERE email = ?1 ORDER BY rowid LIMIT 1))`
       )
       .bind(c.email),
+    // GYM: moje tréningy – posledný odcvičený, počet za 7 dní a či mám pripravený plán (osobné, nie rodinné).
+    c.db
+      .prepare(
+        `SELECT MAX(CASE WHEN status = 'done' THEN day END) AS last_day,
+                SUM(status = 'done' AND day > date(?1, '-7 days')) AS week,
+                SUM(status = 'open' AND day = ?1) AS ready
+         FROM gym_workouts WHERE email = ?2`
+      )
+      .bind(c.today, c.email),
   ]);
   const u = user.results[0] || {};
   const n = nakupy.results[0] || {};
@@ -97,6 +106,7 @@ export async function getFamily(c) {
   const q = quickstash.results[0] || {};
   const f = financie.results[0] || {};
   const kt = kontakty.results[0] || {};
+  const gy = gym.results[0] || {};
   return {
     ...res,
     lastApp: APPS.includes(u.last_app) ? u.last_app : '',
@@ -109,6 +119,7 @@ export async function getFamily(c) {
       quickstash: { entries: q.entries || 0 },
       // zostáva za mesiac v centoch (ročné výdavky prepočítané na mesiac)
       kontakty: { contacts: kt.contacts || 0 },
+      gym: { doneToday: gy.last_day === c.today, week: gy.week || 0, ready: Boolean(gy.ready) },
       financie: f.items ? { remaining: Math.round((f.income || 0) - (f.monthly || 0) - (f.yearly || 0) / 12) } : {},
     },
   };

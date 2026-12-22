@@ -25,6 +25,7 @@ worker a jedny upozornenia (každá podaplikácia v nich má vlastnú ikonu).
 | `/quickstash/` | QuickStash – texty, odkazy a heslá na skopírovanie (`public/quickstash/`, `src/quickstash/`) – pozri nižšie |
 | `/financie/` | Financie – rodinný rozpočet podľa tabuľky Financie (`public/financie/`, `src/financie/`) – pozri nižšie |
 | `/kontakty/` | Kontakty – telefónny zoznam dôležitých čísel rodiny (`public/kontakty/`, `src/kontakty/`) – pozri nižšie |
+| `/gym/` | GYM – tréning na celé telo od AI, história a ukážky cvikov (`public/gym/`, `src/gym/`) – pozri nižšie |
 
 - **Posledná podaplikácia:** Family Grid sa otvára rovno v naposledy otvorenej podaplikácii
   (`localStorage` `fg.lastApp`, na novom zariadení podľa `users.last_app` zo servera).
@@ -47,14 +48,14 @@ worker a jedny upozornenia (každá podaplikácia v nich má vlastnú ikonu).
 - **Zvolená rodina** je spoločná pre všetky podaplikácie (`setCurrentFamily` →
   `users.last_household_id`, podľa nej sa otvorí aj Gazda); kto má viac rodín, prepne ich v
   dialógu rodiny alebo v Gazde.
-- **Upozornenia:** správa má pole `app` (`gazda` | `nakupy` | `zdravko` | `skladko` | `quickstash` | `financie` | `kontakty` | `family`);
+- **Upozornenia:** správa má pole `app` (`gazda` | `nakupy` | `zdravko` | `skladko` | `quickstash` | `financie` | `kontakty` | `gym` | `family`);
   service worker podľa neho zvolí ikonu `/icons/<app>/icon-192.png` a odznak `badge-96.png`
   a po ťuknutí otvorí `/<app>/`.
 - **Spoločný kód v prehliadači:** `public/shared/app.css` (vzhľad), `public/shared/fg.css`
   (farby podaplikácií, dlaždice) a `public/shared/fg.js` (server, prihlásenie, okná,
   upozornenia, inštalácia, výber rodiny). Gazda má tie isté funkcie ešte vo vlastnom `app.js`.
 - **Ikony:** `node scripts/render-icons.cjs public/icons` z kresieb v `scripts/icon-art.cjs`
-  (priečinky `family`, `gazda`, `nakupy`, `zdravko`, `skladko`, `quickstash`, `financie`, `kontakty`);
+  (priečinky `family`, `gazda`, `nakupy`, `zdravko`, `skladko`, `quickstash`, `financie`, `kontakty`, `gym`);
   len jednu podaplikáciu: `node scripts/render-icons.cjs public/icons nakupy`.
 
 ## Kalendár na plochu (Google Kalendár / iPhone)
@@ -214,6 +215,28 @@ zmeny od ostatných sa ukážu samé (`kontakty/getRev`, `households.kontakty_re
 - Tabuľka `kontakty_entries` a stĺpec `households.kontakty_rev` (migrácia 0024), funkcie
   `POST /api/kontakty/<funkcia>` v `src/kontakty/api.js` (`getData`, `getRev`, `saveContact`,
   `deleteContact`, `setFavorite`).
+
+## GYM (`/gym/`)
+
+Každý deň iný tréning **na celé telo**, zostavený cez AI. Tréningy sú **osobné** (podľa Google účtu),
+rodina ich nevidí.
+
+- **Nastavenie:** čas (30–75 min), cieľ (svaly, sila, kondícia), úroveň, vybavenie (celý gym, jednoručky,
+  vlastná váha) a poznámka pre AI (napr. *bolí ma koleno*). Naposledy zvolené sa zapamätá.
+- **Bez opakovania:** v pláne nikdy nie je cvik z posledného tréningového dňa ani zo včerajška a prednosť majú
+  najdlhšie necvičené. Stráži to server (`blockedIds`, `candidatesBySlot`), nie AI – tá dostane na výber len povolené cviky.
+  Ráta sa len to, čo bolo naozaj odcvičené (aspoň jedna odškrtnutá séria).
+- **AI:** Workers AI (rovnaký model a spoločný denný limit ako letáky a Zdravko) vyberie cviky, série, opakovania
+  a pauzy. Server odpoveď skontroluje a chýbajúce skupiny doplní; keď AI nie je dostupná, zostaví sa plán
+  náhodne a appka to napíše.
+- **Cvičenie:** odškrtávanie sérií s váhou a opakovaniami, časovač pauzy, posledné váhy z histórie, výmena cviku za iný
+  na tú istú skupinu. Série sa ukladajú najprv do telefónu (`gym.pending`), na server sa pošlú, keď je signál.
+- **Databáza cvikov** (`public/gym/exercises.js`, 107 cvikov so slovenským postupom): ilustrácie začiatku a konca pohybu,
+  ktoré sa prelínajú ako animácia, a zoznam cvikov sú z [RepDB](https://repdb.co) – **Exercise data by
+  [RepDB (repdb.co)](https://repdb.co)**. Licencia dovoľuje použitie v aplikácii s týmto odkazom; ilustrácie sa nesmú
+  šíriť ako samostatná databáza ani použiť ako vstup pre generatívnu AI. Pri cviku je aj odkaz na videá na YouTube.
+- Tabuľky `gym_workouts` a `gym_prefs` (migrácia 0027), funkcie `POST /api/gym/<funkcia>` v `src/gym/api.js` (`getData`,
+  `generate`, `saveProgress`, `finish`, `deleteWorkout`, `swapOptions`, `swapExercise`).
 
 ## Financie (`/financie/`)
 

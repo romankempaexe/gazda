@@ -47,6 +47,11 @@
     if (app === 'kontakty') {
       return o.contacts ? { text: plural(o.contacts, 'kontakt', 'kontakty', 'kontaktov') } : '';
     }
+    if (app === 'gym') {
+      if (o.doneToday) return { text: 'Dnes odcvičené' };
+      if (o.ready) return { text: 'Tréning je pripravený' };
+      return o.week ? { text: 'Za 7 dní: ' + plural(o.week, 'tréning', 'tréningy', 'tréningov') } : '';
+    }
     if (app === 'financie') {
       if (o.remaining === undefined) return '';
       const eur = Math.round(Math.abs(o.remaining) / 100).toLocaleString('sk-SK') + ' €';

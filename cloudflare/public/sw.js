@@ -5,8 +5,8 @@
 // Stratégia: najprv sieť (aby sa nové verzie prejavili hneď), pri výpadku pamäť.
 // Volania /api/* sa neukladajú nikdy.
 
-const CACHE = 'family-grid-v27';
-const APPS = ['family', 'gazda', 'nakupy', 'zdravko', 'skladko', 'quickstash', 'financie', 'kontakty'];
+const CACHE = 'family-grid-v28';
+const APPS = ['family', 'gazda', 'nakupy', 'zdravko', 'skladko', 'quickstash', 'financie', 'kontakty', 'gym'];
 const SHELL = [
   '/',
   '/shared/app.css',
@@ -40,6 +40,10 @@ const SHELL = [
   '/kontakty/',
   '/kontakty/app.js',
   '/kontakty/kontakty.css',
+  '/gym/',
+  '/gym/app.js',
+  '/gym/exercises.js',
+  '/gym/gym.css',
   ...APPS.flatMap((a) => ['/icons/' + a + '/icon.svg', '/icons/' + a + '/icon-192.png', '/icons/' + a + '/badge-96.png']),
 ];
 
@@ -95,7 +99,7 @@ self.addEventListener('push', (event) => {
     );
     return;
   }
-  const names = { family: 'Family Grid', gazda: 'Gazda', nakupy: 'Nákupy', zdravko: 'Zdravko', skladko: 'Skládko', quickstash: 'QuickStash', financie: 'Financie', kontakty: 'Kontakty' };
+  const names = { family: 'Family Grid', gazda: 'Gazda', nakupy: 'Nákupy', zdravko: 'Zdravko', skladko: 'Skládko', quickstash: 'QuickStash', financie: 'Financie', kontakty: 'Kontakty', gym: 'GYM' };
   event.waitUntil(
     self.registration.showNotification(data.title || names[app], {
       body: data.body || '',
